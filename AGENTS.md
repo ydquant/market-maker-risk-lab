@@ -37,3 +37,11 @@ honestly; a green coverage number is not a proof of model correctness.
 
 Do not commit credentials, private order reports, licensed market data, virtual
 environments or bulk generated output. Public examples must work from synthetic data.
+
+For economic changes, run the independent reference in `economics.py` before
+comparing controls. External marks exclude our quotes. Counterparties have finite
+resource reservations, and matching must conserve combined wealth after fees.
+Causal recovery detection uses delivered books. Exit admission includes pending
+exposure; capacity credits and fills have separate actual and observed balances.
+Do not change package source during a recorded rerun. Use the source fingerprint
+and frozen model records to reproduce an evaluated row, then check every metric.

@@ -185,6 +185,31 @@ class Forecasts:
     ensemble: tuple[FittedModel, ...] = ()
     fill_ensemble: tuple[FittedModel, ...] = ()
     horizon_seconds: float = 0.02
+    latency: FittedModel | None = None
+    latency_ensemble: tuple[FittedModel, ...] = ()
+    hedge: FittedModel | None = None
+    hedge_ensemble: tuple[FittedModel, ...] = ()
+
+    def __post_init__(self) -> None:
+        heads = [
+            self.markout,
+            *self.ensemble,
+            *self.fill_ensemble,
+            *self.latency_ensemble,
+            *self.hedge_ensemble,
+        ]
+        if self.latency is not None:
+            heads.append(self.latency)
+        if self.hedge is not None:
+            heads.append(self.hedge)
+        if (
+            not self.fill.logistic
+            or self.markout.logistic
+            or not np.isfinite(self.horizon_seconds)
+            or self.horizon_seconds <= 0
+            or any(len(m.mean) != len(self.fill.mean) for m in heads)
+        ):
+            raise ValueError("Forecast schemas and target types must agree.")
 
     @classmethod
     def restore(cls, record: dict[str, Any]) -> "Forecasts":
@@ -194,16 +219,64 @@ class Forecasts:
             tuple(FittedModel.restore(m) for m in record["markout_ensemble"]),
             tuple(FittedModel.restore(m) for m in record["fill_ensemble"]),
             float(record["horizon_seconds"]),
+            None if record.get("latency") is None else FittedModel.restore(record["latency"]),
+            tuple(FittedModel.restore(m) for m in record.get("latency_ensemble", [])),
+            None if record.get("hedge") is None else FittedModel.restore(record["hedge"]),
+            tuple(FittedModel.restore(m) for m in record.get("hedge_ensemble", [])),
         )
 
     def record(self) -> dict[str, object]:
         return {
+            "feature_names": list(FEATURES) if len(self.fill.mean) == len(FEATURES) else None,
             "horizon_seconds": self.horizon_seconds,
             "fill": self.fill.record(),
             "markout": self.markout.record(),
             "markout_ensemble": [m.record() for m in self.ensemble],
             "fill_ensemble": [m.record() for m in self.fill_ensemble],
+            "latency": None if self.latency is None else self.latency.record(),
+            "latency_ensemble": [m.record() for m in self.latency_ensemble],
+            "hedge": None if self.hedge is None else self.hedge.record(),
+            "hedge_ensemble": [m.record() for m in self.hedge_ensemble],
         }
+
+    def auxiliary_errors(self, features: ArrayLike) -> NDArray[np.float64]:
+        x = np.atleast_2d(np.asarray(features, float))
+        hedge_x = x.copy()
+        if x.shape[1] == len(FEATURES):
+            # Hedge probes cross ten ticks beyond the touch, with no resting queue.
+            # This proxy shares the quoting book state; the hedge decision uses its own book.
+            hedge_x[:, 2] *= -1
+            hedge_x[:, 3] = -(hedge_x[:, 1] / 2 + 10)
+            hedge_x[:, 4] = 0
+        columns = []
+        for model, ensemble, inputs in [
+            (self.latency, self.latency_ensemble, x),
+            (self.hedge, self.hedge_ensemble, hedge_x),
+        ]:
+            spread = (
+                np.std([member.predict(inputs) for member in ensemble], axis=0)
+                if ensemble
+                else np.zeros(len(x))
+            )
+            columns.append(spread / max(model.residual_scale if model else 1, 1e-3))
+        return np.column_stack(columns)
+
+    def predict_actions(self, features: ArrayLike) -> NDArray[np.float64]:
+        """Batch probability, signed markout, price disagreement and fill disagreement."""
+        x = np.atleast_2d(np.asarray(features, float))
+        price_error = (
+            np.std([m.predict(x) for m in self.ensemble], axis=0)
+            if self.ensemble
+            else np.full(len(x), self.markout.residual_scale)
+        )
+        fill_error = (
+            np.std([m.predict(x) for m in self.fill_ensemble], axis=0)
+            if self.fill_ensemble
+            else np.zeros(len(x))
+        )
+        return np.column_stack(
+            [self.fill.predict(x), self.markout.predict(x), price_error, fill_error]
+        )
 
     def fill_uncertainty(self, features: ArrayLike) -> float:
         return (
@@ -258,3 +331,23 @@ def fit_fill_intensity(
     if log_arrival > np.log(np.finfo(float).max):
         raise ValueError("The fitted zero-distance intensity exceeds the numeric range.")
     return float(np.exp(log_arrival)), k
+
+
+@dataclass
+class TradeIntensity:
+    """Exponential volume intensity in units/second, decayed by elapsed time."""
+
+    rate: float = 0
+    last: int = 0
+    decay_seconds: float = 0.05
+
+    def at(self, now: int) -> float:
+        if now < self.last or self.decay_seconds <= 0:
+            raise ValueError("Intensity time cannot run backwards; decay must be positive.")
+        return self.rate * float(np.exp(-(now - self.last) / 1e9 / self.decay_seconds))
+
+    def observe(self, quantity: int, now: int) -> None:
+        if quantity < 0:
+            raise ValueError("Observed volume cannot be negative.")
+        self.rate = self.at(now) + quantity / self.decay_seconds
+        self.last = now

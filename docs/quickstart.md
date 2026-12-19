@@ -6,7 +6,7 @@ Use Python 3.12 or newer; CI checks 3.12 and 3.13.
 git clone https://github.com/ydquant/market-maker-risk-lab.git
 cd market-maker-risk-lab
 uv sync --frozen --extra dev --extra plots
-uv run mmrl demo --policy optimal --fit --market jump --seed 1000 --output artifacts/demo --plot
+uv run mmrl demo --seed 42 --output artifacts/demo --plot
 uv run mmrl dashboard --run artifacts/demo --output artifacts/replay.html
 ```
 
@@ -30,16 +30,41 @@ use the declared nominal model, not an implicitly trained estimator.
 uv run mmrl research --steps 500 --train-episodes 8 --test-episodes 8 --output artifacts/research.json
 ```
 
-This runs E01–E06, P01–P04 and R01–R05, a development activity frontier, five delay
-settings and an independent forecast check. All evaluated seeds/configurations,
+This runs E01–E06, P01–P04 and R01–R05, selected control interactions, a full regime
+matrix, development activity frontier, five delay settings and a forecast check. All evaluated seeds/configurations,
 model coefficients and comparisons are saved. It can take several minutes.
-Training uses seeds 0 onward, model selection 100–101, test 1000 onward, and forecast
-validation 2000–2001. The test cohort is never used to select the robust controller.
+Training uses seeds 30000 onward, model selection 40000–40001, evaluation 90000 onward,
+and forecast validation 70000–70001. Carried exit training uses training seeds +100000. The test cohort is never used to select the robust controller.
 Every repeat of these public seeds is a reproduction, not a new untouched holdout.
 
 World steps are one millisecond: 500 steps means half a simulated second, plus
 pending reports and executable exits. Increase `--steps` for longer sessions.
 Long sessions cost more memory because complete audit logs are retained.
+
+
+To fit execution forecasts, use `uv run mmrl demo --policy optimal --fit --seed 42
+--output artifacts/fitted` on one line. The plain demo establishes a competitive
+unit-size reference with mild inventory skew before adding fitted controls. A fitted policy need not beat it.
+
+The published full rerun uses 1000 steps, 16 training episodes and 100 evaluation
+episodes. Serial execution is `mmrl research` with those three flags. To partition
+independent evaluation cohorts across four processes and pool all episode statistics:
+
+```bash
+OPENBLAS_NUM_THREADS=1 uv run python scripts/run_full_program.py --steps 1000 --train-episodes 16 --test-episodes 100 --workers 4 --output artifacts/research.json.gz
+uv run mmrl audit --steps 1000 --seeds 32 --output artifacts/audit.json.gz
+# Optional parallel equivalent:
+OPENBLAS_NUM_THREADS=1 uv run python scripts/run_full_audit.py --steps 1000 --seeds 32 --workers 3 --output artifacts/audit-parallel.json.gz
+uv run python scripts/summarize_program.py artifacts/research.json.gz --output artifacts/research.md
+uv run python scripts/summarize_audit.py artifacts/audit.json.gz --output artifacts/audit.md
+uv run python scripts/run_pilots.py --steps 1000 --seeds 20 --output artifacts/pilots
+```
+
+A `.json.gz` output is deterministic compressed JSON; use Python `gzip` or
+`mmrl.artifacts.read_json` to inspect it. Keep package source frozen during recorded
+runs; start/end fingerprints catch concurrent edits. The complete run is considerably
+slower than the smoke defaults. Intervals and ES are recomputed from pooled rows.
+No shard or negative seed is dropped. See the [audit](../studies/v03_audit.md).
 
 ## Configurations and Python
 
@@ -78,7 +103,7 @@ The [experiment table](experiments.md) describes the comparisons.
 To reproduce a saved trading row without fitting again:
 
 ```bash
-uv run python scripts/replay_study.py studies/v02_results.json --study e02 --role candidate --seed 1000 --output artifacts/frozen-row
+uv run python scripts/replay_study.py studies/v03_results.json.gz --study e02 --role candidate --seed 90000 --output artifacts/frozen-row
 uv run mmrl dashboard --run artifacts/frozen-row --output artifacts/frozen-row.html
 ```
 
@@ -99,3 +124,16 @@ uv build
 No network service is used during simulations or replay. Library installation
 needs package access. Do not compare these short-session scores with live daily
 Sharpe, exchange fill ratios or institutionally measured risk.
+
+## Research dashboard and notebook
+
+```bash
+uv run python scripts/research_dashboard.py studies/v03_results.json.gz --audit studies/v03_audit.json.gz --output artifacts/research.html
+```
+
+Open the HTML locally for study returns, per-seed rows, exact P&L components,
+participation/residuals, independent forecast calibration, regime stress and friction
+attribution. P03 and both R02 dependence variants are included. No server, external
+JavaScript or paid feed is required. The [walkthrough](../notebooks/Research_Walkthrough.ipynb)
+can run in an existing Jupyter installation using this project's Python environment;
+all model logic stays in the package. Notebook/Jupyter is optional, not needed by CLI.

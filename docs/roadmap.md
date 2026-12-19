@@ -11,14 +11,21 @@ The synthetic build now follows the computational layers in the [blueprint](blue
 7. Six model experiments, four portfolio studies and five exploratory research runners.
 8. Reproducible result/model records, offline replay, package distribution and CI.
 
-The [status matrix](status.md) records where a research idea is a controlled model
-rather than a full order-book policy. The remaining work is about stronger evidence:
+9. Economic profit oracle, complete friction factorial and structural simulator audit.
+10. Executable exit/recovery/capacity policies and all four fitted uncertainty heads.
+11. Selected 2×2 control interactions, full regime matrix and frozen-model replay.
+
+The [status matrix](status.md) distinguishes executable policies, controlled
+references and empirical extensions. The next scientific work is stronger evidence:
 longer repeated sessions, queue model sensitivity, alternative dependence structures,
-more precise activity matching, and eventual lawful event-data calibration. R01/R04
-can next be connected to executable exchange exit/recovery episodes; R03 can add
-separately calibrated latency and hedge ensembles. None is claimed complete as an
-empirically validated strategy.
+more precise activity matching, and eventual lawful event-data calibration. Market
+parameters, venue fees, transport, queue bounds and futures basis require measured
+inputs. No component is claimed empirically validated.
 
 Keep the project useful without paid data. Publish failed hypotheses and avoid
 renaming inspected evaluation seeds as new holdouts. Live routing is a separate
 engineering project, not the next checkbox for a CV research repository.
+
+The [research-frontier map](research_frontier.md) connects the supplied recent
+literature to nine explicit follow-on protocols. These are separate from v0.3
+completion, with numerical consistency covered only by a bounded current diagnostic.

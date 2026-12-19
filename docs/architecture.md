@@ -26,7 +26,7 @@ are finite actions; the HJB uses a separate unit-fill numerical grid.
 
 Multi-instrument policies share cash, fills, gross and factor reservations. The
 coordinator chooses sizes every 50 ms from a finite scenario menu. Its reference
-scenario model uses a common shock grid; it is deliberately small and conservative,
+scenario model uses common and idiosyncratic shock grids; it is deliberately small and conservative,
 not an inferred joint market distribution. General callers can supply their own
 scenario probabilities and factor matrix to `allocate_actions`.
 
@@ -39,8 +39,9 @@ strategy account must reconcile with the exchange account after reports drain.
 Background liquidity refreshes at random geometric lifetimes in the expanded
 families, around latent correlated prices. The simple legacy generator refreshes
 every ten steps. Persistent volatility, flow, depth and delay factors create stress.
-Background agents have exogenous funding; their profitability, strategic learning
-and equilibrium competition are not simulated.
+Background accounts have finite cash/collateral, inventory and pending reservations.
+Their profitability does not drive their quoting rule; strategic learning and
+equilibrium competition are not simulated.
 
 ## Module map
 
@@ -53,6 +54,7 @@ and equilibrium competition are not simulated.
 | `forecasting`, `training` | Causal features, fitting, labels, serialised models |
 | `portfolio` | Covariance, pending bounds, shared finite allocation and hedge consolidation |
 | `research`, `research_models` | Small primitives, fitted censoring models and capacity DP |
+| `economics`, `integrated` | Economic oracles/attribution, exit admission, causal recovery and capacity controls |
 | `program`, `evaluation` | Registered comparisons, frozen folds and statistical summaries |
 | `artifacts`, `reporting`, `cli` | Reproducible files, offline replay and commands |
 | `experiments` | Archived v0.1 pilot definitions |
@@ -60,3 +62,15 @@ and equilibrium competition are not simulated.
 The blueprint proposes conceptual layers; the package uses these direct modules
 rather than empty subpackages or a generic strategy framework. Tests mirror the
 domain contracts, with separate whole-programme and reporting checks.
+
+The world batches a background refresh/customer event before publishing snapshots.
+A separate delayed external-reference snapshot feeds features; matching and risk
+still see actual orders. External midpoint accounting excludes our own quotes.
+`atomic_refresh`, `reference_feed` and `external_valuation` expose structural
+ablations explicitly rather than mixing valuation with execution.
+
+R01 gates the worst outstanding inventory bound. R04 resumes quotes from observed
+recovery probabilities. R05 maintains separate broker and delivered capacity,
+reserves pending hedge units, charges actual fills and receives ordered delayed
+credits. Terminal flatten retries are bounded in time; residual inventory is visible.
+The exact DP reference and its approximate exchange deployment remain distinct.

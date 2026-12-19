@@ -14,14 +14,17 @@ from typing import Any
 import numpy as np
 
 from mmrl.accounting import CashLedger, FuturesAccount
-from mmrl.control import OptimalQuoter, choose_hedge, keep_order_value
-from mmrl.core import Instrument, Order, OrderReport, Side, Snapshot, Status
+from mmrl.control import OptimalQuoter, choose_hedge, keep_order_value, queue_risk_cost
+from mmrl.core import Fill, Instrument, Order, OrderReport, Side, Snapshot, Status
 from mmrl.evaluation import maximum_drawdown
 from mmrl.exchange import Exchange
-from mmrl.forecasting import CausalFeatures
+from mmrl.forecasting import CausalFeatures, TradeIntensity
+from mmrl.integrated import RecoveryTracker, ResearchControls, exit_features
 from mmrl.markets import generate_path
 from mmrl.models import avellaneda_stoikov, inventory_hjb
 from mmrl.portfolio import PortfolioAction, allocate_actions
+from mmrl.research import HedgeCapacity
+from mmrl.research_models import solve_capacity
 from mmrl.risk import Reservation, RiskBook
 
 STEP_NS = 1_000_000
@@ -31,7 +34,7 @@ STEP_NS = 1_000_000
 class Config:
     seed: int = 42
     steps: int = 1000
-    policy: str = "inventory"
+    policy: str = "baseline"
     symbols: tuple[str, ...] = ("A",)
     capital_cents: int = 1_000_000
     inventory_limit: int = 12
@@ -45,13 +48,13 @@ class Config:
     maker_fee_cents: int = 0
     taker_fee_cents: int = 1
     correlation: float = 0.8
-    volatility: float = 0.7
+    volatility: float = 0.15
     drift: float = 0.0
     stress: bool = False
     coordinated: bool = False
     hedge: bool = False
     quote_secondary: bool = True
-    market_family: str = "simple"
+    market_family: str = "clustered"
     coupled_stress: bool = True
     variable_latency: bool = False
     accounting: str = "cash"
@@ -61,8 +64,28 @@ class Config:
     risk_aversion: float = 0.03
     scenario_allocation: bool = False
     maintenance_fraction: float = 0.75
+    informed_fraction: float = 0.3
+    flow_probability: float = 0.3
+    background_takes: bool = False
+    background_size: int | None = None
+    background_spread: int = 1
+    quote_distance: float = 1.0
+    reference_feed: bool = True
+    external_valuation: bool = True
+    atomic_refresh: bool = True
+    liquidate: bool = True
+    participant_capital_cents: int = 50_000_000
+    participant_inventory_limit: int = 500
+    hedge_probes: bool = False
+    capacity_policy: str = "none"
+    hedge_capacity: int = 3
+    hedge_order_size: int = 3
+    hedge_horizon: float = 0.5
+    initial_inventory: tuple[int, ...] = ()
 
     def __post_init__(self) -> None:
+        object.__setattr__(self, "symbols", tuple(self.symbols))
+        object.__setattr__(self, "initial_inventory", tuple(self.initial_inventory))
         integer_fields = [
             self.steps,
             self.capital_cents,
@@ -70,6 +93,10 @@ class Config:
             self.gross_limit_cents,
             self.order_size,
             self.quote_interval,
+            self.participant_capital_cents,
+            self.participant_inventory_limit,
+            self.hedge_capacity,
+            self.hedge_order_size,
         ]
         if any(type(x) is not int or x < 1 for x in integer_fields):
             raise ValueError("Run size, capital, limits, order size and interval must be positive.")
@@ -97,12 +124,28 @@ class Config:
             "robust_optimal",
             "queue_optimal",
             "hjb",
+            "baseline",
         }:
             raise ValueError("Unknown quoting policy.")
         if not self.symbols or len(set(self.symbols)) != len(self.symbols) or len(self.symbols) > 8:
             raise ValueError("Choose one to eight distinct instrument names.")
+        if self.initial_inventory and (
+            len(self.initial_inventory) != len(self.symbols)
+            or any(
+                type(q) is not int or abs(q) > self.inventory_limit for q in self.initial_inventory
+            )
+        ):
+            raise ValueError("Initial positions must match instruments and hard limits.")
+        if not np.isfinite(self.hedge_horizon) or self.hedge_horizon <= 0:
+            raise ValueError("Hedging horizon must be finite and positive.")
         if self.hedge and len(self.symbols) != 2:
             raise ValueError("Hedging requires a second instrument.")
+        if self.capacity_policy not in {"none", "static", "dynamic"}:
+            raise ValueError("Unknown capacity policy.")
+        if self.capacity_policy != "none" and (not self.hedge or len(self.symbols) != 2):
+            raise ValueError("Capacity control needs two books with hedging enabled.")
+        if self.hedge_probes and len(self.symbols) != 3:
+            raise ValueError("Hedge calibration requires a separate third book.")
         if not all(math.isfinite(x) for x in [self.correlation, self.volatility, self.drift]):
             raise ValueError("Market parameters must be finite.")
         if not -1 <= self.correlation <= 1 or self.volatility < 0:
@@ -129,6 +172,19 @@ class Config:
             raise ValueError("The equicorrelation matrix is not positive semidefinite.")
         if not 0 <= self.maintenance_fraction <= 1:
             raise ValueError("Maintenance margin fraction must lie in [0,1].")
+        if not all(0 <= v <= 1 for v in [self.informed_fraction, self.flow_probability]):
+            raise ValueError("Flow probabilities must lie in [0,1].")
+        if (
+            type(self.background_spread) is not int
+            or self.background_spread < 1
+            or (
+                self.background_size is not None
+                and (type(self.background_size) is not int or self.background_size < 1)
+            )
+            or not np.isfinite(self.quote_distance)
+            or self.quote_distance < 0
+        ):
+            raise ValueError("Invalid competitive depth, spread or quote distance.")
 
 
 @dataclass
@@ -162,7 +218,12 @@ class Event:
 
 
 class Simulation:
-    def __init__(self, config: Config, quoter: OptimalQuoter | None = None) -> None:
+    def __init__(
+        self,
+        config: Config,
+        quoter: OptimalQuoter | None = None,
+        controls: ResearchControls | None = None,
+    ) -> None:
         self.config = config
         instruments = [Instrument(symbol, config.tick_cents) for symbol in config.symbols]
         self.exchange = Exchange(instruments)
@@ -186,6 +247,8 @@ class Simulation:
         )
         if config.accounting == "futures":
             self.risk.margin_per_unit = config.margin_per_unit
+        self.participants: dict[str, CashLedger | FuturesAccount] = {}
+        self.participant_risk: dict[str, RiskBook] = {}
         self.quoter = quoter or OptimalQuoter(
             risk_aversion=config.risk_aversion,
             adaptive=config.policy == "adaptive",
@@ -193,9 +256,25 @@ class Simulation:
             uncertainty_weight=1.0 if config.policy == "robust_optimal" else 0.0,
         )
         self.features = {s: CausalFeatures() for s in config.symbols}
+        self.controls = controls or ResearchControls()
+        self.recovery = {s: RecoveryTracker() for s in config.symbols}
+        self.research_rejections = 0
+        self.capacity_account = HedgeCapacity(config.hedge_capacity, config.hedge_capacity)
+        self.capacity_actual_balance = config.hedge_capacity
+        self.capacity_reserved: dict[str, int] = {}
+        self.capacity_rng = np.random.default_rng(config.seed + 40000)
+        self.signed_flow = {s: 0.0 for s in config.symbols}
+        if config.capacity_policy != "none" and self.controls.capacity is None:
+            self.controls.capacity = solve_capacity(
+                hedge_cost=2, terminal_cost=3, capacity=config.hedge_capacity
+            )
+        self.capacity_hedge = 0
+        self.capacity_quote = (1, 1)
+        self.exit_samples: dict[str, dict[str, Any]] = {}
         self.order_features: dict[str, list[float]] = {}
         self.mark_history: list[tuple[int, str, float]] = []
         self.trade_volume = {s: 0.0 for s in config.symbols}
+        self.trade_intensity = {s: TradeIntensity() for s in config.symbols}
         self.path = (
             None
             if config.market_family == "simple"
@@ -248,10 +327,59 @@ class Simulation:
         self.quoted_notional_seconds = 0.0
         self.holding_pnl = Fraction(0)
         self.execution_edge = Fraction(0)
+        self.batching = False
+        self.order_purposes: dict[str, str] = {}
+        self.execution_parts: dict[str, Fraction] = {
+            "maker": Fraction(0),
+            "hedge": Fraction(0),
+            "exit": Fraction(0),
+        }
         self.last_marks: dict[str, Fraction] = {}
         self.fundamental = np.full(len(config.symbols), 10_000.0)
         seeds = np.random.SeedSequence(config.seed).spawn(3)
         self.price_rng, self.flow_rng, self.depth_rng = [np.random.default_rng(s) for s in seeds]
+        if config.initial_inventory:
+            self.ensure_participant("initial_counterparty")
+            for symbol, q in zip(config.symbols, config.initial_inventory, strict=True):
+                if q:
+                    own = Fill(
+                        "initial-" + symbol,
+                        "initial",
+                        "mm",
+                        symbol,
+                        Side.BUY if q > 0 else Side.SELL,
+                        10000,
+                        abs(q),
+                        0,
+                        True,
+                    )
+                    other = Fill(
+                        "peer-" + symbol,
+                        "initial-peer",
+                        "initial_counterparty",
+                        symbol,
+                        Side(-own.side),
+                        10000,
+                        abs(q),
+                        0,
+                        True,
+                    )
+                    self.ledger.apply(own)
+                    self.local_ledger.apply(own)
+                    self.participants["initial_counterparty"].apply(other)
+                    self.last_marks[symbol] = Fraction(10000)
+                    if config.accounting == "futures":
+                        # The opening transfer price is known before any market feed arrives.
+                        self.observed_marks[symbol] = Fraction(10000)
+                    self.peak_inventory = max(self.peak_inventory, abs(q))
+            if self.ledger.equity(self.last_marks) != config.capital_cents or self.ledger.cash < 0:
+                raise ValueError("Initial positions require additional starting capital.")
+            if (
+                config.accounting == "futures"
+                and sum(map(abs, config.initial_inventory)) * config.margin_per_unit
+                > config.capital_cents
+            ):
+                raise ValueError("Initial futures positions exceed collateral.")
 
     def schedule(self, time: int, priority: int, kind: str, payload: Any = None) -> None:
         if type(time) is not int or time < self.now:
@@ -262,7 +390,9 @@ class Simulation:
     def marks(self) -> dict[str, Fraction]:
         marks = dict(self.last_marks)
         for symbol in self.config.symbols:
-            mid = self.exchange.snapshot(symbol).mid
+            mid = self.exchange.snapshot(
+                symbol, "mm" if self.config.external_valuation else None
+            ).mid
             if mid is not None:
                 marks[symbol] = mid
         return marks
@@ -279,9 +409,12 @@ class Simulation:
         self.last_marks.update(marks)
 
     def deliver_book(self, symbol: str) -> None:
-        self.schedule(
-            self.now + self.delay(self.config.feed_delay), 1, "feed", self.exchange.snapshot(symbol)
-        )
+        if self.batching:
+            return
+        delivery = self.now + self.delay(self.config.feed_delay)
+        self.schedule(delivery, 1, "feed", self.exchange.snapshot(symbol))
+        if self.config.reference_feed:
+            self.schedule(delivery, 1, "reference", self.exchange.snapshot(symbol, "mm"))
 
     def delay(self, base: float) -> int:
         factor = 1.0
@@ -311,6 +444,21 @@ class Simulation:
 
     def submit_exchange(self, payload: tuple[Any, ...]) -> None:
         oid, owner, symbol, side, price, quantity, post_only, ioc = payload
+        if owner != "mm":
+            self.ensure_participant(owner)
+            reason = self.participant_risk[owner].reserve(
+                oid, Reservation(symbol, side, price, quantity), self.marks()
+            )
+            if reason:
+                self.audit.append(
+                    {
+                        "time": self.now,
+                        "kind": "participant_rejection",
+                        "owner": owner,
+                        "reason": reason,
+                    }
+                )
+                return
         self.record_mark_change()
         order, fills = self.exchange.submit(
             oid, owner, symbol, side, price, quantity, self.now, post_only=post_only, ioc=ioc
@@ -318,6 +466,13 @@ class Simulation:
         touched = {oid}
         # The old mark is our declared mark for every fill in this matching event.
         mark = self.last_marks.get(symbol, Fraction(price))
+        for fill in fills:
+            if fill.owner != "mm":
+                self.ensure_participant(fill.owner)
+        accounts = [self.ledger, *self.participants.values()]
+        valuation = {**self.last_marks, symbol: mark}
+        before = sum(account.equity(valuation) for account in accounts) if fills else Fraction(0)
+        transaction_fees = 0
         for fill in fills:
             touched.add(fill.order_id)
             if fill.maker:
@@ -333,38 +488,112 @@ class Simulation:
                 )
                 fee = fee_rate * fill.quantity
                 self.ledger.apply(fill, fee)
+                if fill.order_id in self.capacity_reserved:
+                    self.capacity_actual_balance -= fill.quantity
+                    if self.capacity_actual_balance < 0:
+                        raise AssertionError("The broker executed beyond funded hedge capacity.")
+                transaction_fees += fee
                 self.peak_inventory = max(
                     self.peak_inventory, abs(self.ledger.positions.get(fill.symbol, 0))
                 )
                 if self.peak_inventory > self.config.inventory_limit:
                     raise AssertionError("A fill exceeded reserved inventory capacity.")
-                self.execution_edge += (
-                    fill.side * fill.quantity * (mark - fill.price) * self.config.tick_cents
-                )
+                edge = fill.side * fill.quantity * (mark - fill.price) * self.config.tick_cents
+                self.execution_edge += edge
+                purpose = self.order_purposes.get(fill.order_id, "maker")
+                self.execution_parts[purpose] += edge
                 row = asdict(fill)
                 row["fee_cents"] = fee
                 row["pre_mid"] = float(mark)
                 row["features"] = self.order_features.get(fill.order_id)
+                row["purpose"] = purpose
+                row["counterparty"] = owner if fill.maker else "resting_liquidity"
                 self.fill_log.append(row)
                 self.own_report("fill", (fill, fee))
+            else:
+                self.participants[fill.owner].apply(fill)
+        if (
+            fills
+            and sum(account.equity(valuation) for account in accounts) != before - transaction_fees
+        ):
+            raise AssertionError("Matching created or destroyed participant wealth.")
         for key in sorted(touched):
             self.report(self.exchange.orders[key])
+            external = self.exchange.orders[key]
+            if external.owner != "mm":
+                risk = self.participant_risk[external.owner]
+                if key in risk.pending:
+                    risk.reconcile(key, external.remaining if external.status == Status.LIVE else 0)
         self.record_mark_change()
         self.deliver_book(symbol)
+
+    def ensure_participant(self, owner: str) -> None:
+        if owner in self.participants:
+            return
+        c = self.config
+        definitions = self.ledger.instruments
+        account = (
+            FuturesAccount(Fraction(c.participant_capital_cents), definitions)
+            if c.accounting == "futures"
+            else CashLedger(c.participant_capital_cents, definitions, allow_short=True)
+        )
+        self.participants[owner] = account
+        self.participant_risk[owner] = RiskBook(account, c.participant_inventory_limit, 10**12)
+        if c.accounting == "futures":
+            self.participant_risk[owner].margin_per_unit = c.margin_per_unit
 
     def cancel_exchange(self, order_id: str) -> None:
         self.record_mark_change()
         self.exchange.cancel(order_id, self.now)
         order = self.exchange.orders[order_id]
+        if order.owner != "mm":
+            self.ensure_participant(order.owner)
+            if order_id in self.participant_risk[order.owner].pending:
+                self.participant_risk[order.owner].reconcile(order_id, 0)
         self.report(order)
         self.record_mark_change()
         self.deliver_book(order.symbol)
 
     def send(
-        self, symbol: str, side: Side, price: int, quantity: int, *, aggressive: bool = False
+        self,
+        symbol: str,
+        side: Side,
+        price: int,
+        quantity: int,
+        *,
+        aggressive: bool = False,
+        purpose: str = "maker",
     ) -> bool:
         self._order_sequence += 1
         oid = f"mm-{self._order_sequence}"
+        capacity_order = (
+            self.config.capacity_policy != "none"
+            and symbol == self.config.symbols[1]
+            and purpose in {"hedge", "exit"}
+        )
+        if capacity_order:
+            free = int(self.capacity_account.available - sum(self.capacity_reserved.values()))
+            quantity = min(quantity, free)
+            if quantity < 1:
+                self.research_rejections += 1
+                return False
+        if self.config.capacity_policy != "none":
+            solution = self.controls.capacity
+            assert solution is not None
+            lo = sum(self.risk.extremes(s)[0] for s in self.config.symbols)
+            hi = sum(self.risk.extremes(s)[1] for s in self.config.symbols)
+            while quantity > 0:
+                next_lo = lo - (quantity if side == Side.SELL else 0)
+                next_hi = hi + (quantity if side == Side.BUY else 0)
+                if (next_lo >= -solution.limit or next_lo >= lo) and (
+                    next_hi <= solution.limit or next_hi <= hi
+                ):
+                    break
+                quantity -= 1
+            if quantity < 1:
+                self.research_rejections += 1
+                return False
+        self.order_purposes[oid] = purpose
         reservation = Reservation(symbol, side, price, quantity)
         reason = self.risk.reserve(oid, reservation, self.observed_marks)
         if reason:
@@ -376,6 +605,8 @@ class Simulation:
             if snap is None
             else sum(q for p, q in (snap.bids if side == Side.BUY else snap.asks) if p == price)
         )
+        if capacity_order:
+            self.capacity_reserved[oid] = quantity
         self.local_orders[oid] = LocalOrder(reservation, self.now, ahead=ahead)
         feature_state = self.features[symbol]
         if feature_state.last is not None and feature_state.last.mid is not None:
@@ -393,6 +624,10 @@ class Simulation:
                 "quantity": quantity,
                 "aggressive": aggressive,
                 "features": self.order_features.get(oid),
+                "purpose": purpose,
+                "observed_mid": None
+                if feature_state.last is None or feature_state.last.mid is None
+                else float(feature_state.last.mid),
             }
         )
         self.schedule(
@@ -413,6 +648,9 @@ class Simulation:
 
     def world(self, step: int) -> None:
         c = self.config
+        self.batching = c.atomic_refresh
+        # Draw every exogenous customer opportunity even when no executable book exists.
+        opportunities = self.flow_rng.random((len(c.symbols), 3))
         stressed = c.stress and c.steps // 3 <= step < c.steps // 2
         shock = self.price_rng.normal(size=len(c.symbols))
         if self.path is not None:
@@ -425,7 +663,7 @@ class Simulation:
             vals, vectors = np.linalg.eigh(matrix)
             shock = vectors @ (np.sqrt(np.maximum(vals, 0)) * shock)
         self.fundamental += c.drift + c.volatility * shock * (3 if stressed else 1)
-        self.fundamental = np.maximum(100, self.fundamental)
+        self.fundamental = np.clip(self.fundamental, 100, 1_000_000)
         if step % 10 == 0 or self.path is not None:
             for symbol, fundamental in zip(c.symbols, self.fundamental, strict=True):
                 if self.path is not None:
@@ -445,6 +683,8 @@ class Simulation:
                         )
                         if self.path is not None:
                             size = max(1, round(size * float(self.path.depth[step])))
+                        if c.background_size is not None:
+                            size = c.background_size
                         oid = f"bg-{symbol}-{step}-{int(side)}-{level}"
                         self.submit_exchange(
                             (
@@ -452,24 +692,29 @@ class Simulation:
                                 "background",
                                 symbol,
                                 side,
-                                centre - int(side) * level,
+                                centre - int(side) * (level + c.background_spread - 1),
                                 size,
-                                False,
+                                not c.background_takes,
                                 False,
                             )
                         )
-        for symbol, fundamental in zip(c.symbols, self.fundamental, strict=True):
+        for i, (symbol, fundamental) in enumerate(zip(c.symbols, self.fundamental, strict=True)):
             snap = self.exchange.snapshot(symbol)
-            if snap.mid is None or self.flow_rng.random() > (0.7 if stressed else 0.3):
+            if snap.mid is None or opportunities[i, 0] > (0.7 if stressed else c.flow_probability):
                 continue
             displacement = float(fundamental) - float(snap.mid)
-            buy_probability = 1 / (1 + math.exp(-max(-20, min(20, displacement))))
+            informed = 1 / (1 + math.exp(-max(-20, min(20, displacement))))
+            buy_probability = 0.5 + c.informed_fraction * (informed - 0.5)
             if self.path is not None:
                 buy_probability = float(
-                    np.clip(buy_probability + 0.2 * self.path.flow_bias[step], 0.01, 0.99)
+                    np.clip(
+                        buy_probability + c.informed_fraction * 0.2 * self.path.flow_bias[step],
+                        0.01,
+                        0.99,
+                    )
                 )
-            side = Side.BUY if self.flow_rng.random() < buy_probability else Side.SELL
-            size = int(self.flow_rng.integers(1, 7 if stressed else 4))
+            side = Side.BUY if opportunities[i, 1] < buy_probability else Side.SELL
+            size = 1 + int(opportunities[i, 2] * (6 if stressed else 3))
             oid = f"taker-{symbol}-{step}"
             self.submit_exchange(
                 (
@@ -477,13 +722,16 @@ class Simulation:
                     "consumer",
                     symbol,
                     side,
-                    1_000_000 if side == Side.BUY else 1,
+                    snap.asks[-1][0] + 1 if side == Side.BUY else max(1, snap.bids[-1][0] - 1),
                     size,
                     False,
                     True,
                 )
             )
         self.record_mark_change()
+        self.batching = False
+        for symbol in c.symbols:
+            self.deliver_book(symbol)
         marks = self.marks()
         self.mark_history.extend((self.now, s, float(m)) for s, m in marks.items())
         if all(s in marks for s, q in self.ledger.positions.items() if q):
@@ -499,7 +747,9 @@ class Simulation:
     def desired(self, symbol: str) -> tuple[int, int, int, int] | None:
         if self.config.policy == "none":
             return None
-        snap = self.observed.get(symbol)
+        snap = (
+            self.features[symbol].last if self.config.reference_feed else self.observed.get(symbol)
+        )
         if snap is None or snap.mid is None:
             return None
         c = self.config
@@ -545,8 +795,11 @@ class Simulation:
         if (c.coordinated or c.hedge) and len(c.symbols) == 2:
             other = c.symbols[1] if symbol == c.symbols[0] else c.symbols[0]
             q += c.correlation * self.local_ledger.positions.get(other, 0)
-        mid, half = float(snap.mid), 2.0
+        mid, half = float(snap.mid), c.quote_distance
         centre = mid if c.policy == "fixed" else mid - 0.3 * q
+        if c.policy == "baseline":
+            half = max(1.0, c.quote_distance)
+            centre = mid - 0.15 * q
         if c.policy == "as":
             centre, spread = avellaneda_stoikov(mid, q, c.volatility**2 * 1000, 0.05, 0.02, 0.8)
             half = spread / 2
@@ -570,9 +823,12 @@ class Simulation:
             return
         if self.margin_guard():
             return
+        self.capacity_action()
         if c.scenario_allocation and self.now % (50 * STEP_NS) == 0:
             self.coordinate()
         quoted_symbols = c.symbols[:1] if c.hedge or not c.quote_secondary else c.symbols
+        if c.hedge_probes:
+            quoted_symbols = c.symbols[:2]
         for symbol in quoted_symbols:
             desired = self.desired(symbol)
             for side in [Side.BUY, Side.SELL]:
@@ -586,11 +842,15 @@ class Simulation:
                         self.cancel_local(oid)
                     continue
                 bid, ask, buy_size, sell_size = desired
+                buy_size, sell_size = self.controls.restrict(self, symbol, (buy_size, sell_size))
                 if c.scenario_allocation:
                     buy_size, sell_size = (
                         min(buy_size, self.allocation_sizes[symbol]),
                         min(sell_size, self.allocation_sizes[symbol]),
                     )
+                if c.capacity_policy != "none":
+                    buy_size *= self.capacity_quote[0]
+                    sell_size *= self.capacity_quote[1]
                 price, size = (bid, buy_size) if side == Side.BUY else (ask, sell_size)
                 if size == 0:
                     for oid, _ in existing:
@@ -605,7 +865,22 @@ class Simulation:
                         if c.policy == "queue_optimal" and change:
                             queue_snap = self.observed[symbol]
                             mid = float(queue_snap.mid or order.reservation.price)
-                            rate = max(100.0, self.trade_volume[symbol] * 50)
+                            rate = self.trade_intensity[symbol].at(self.now)
+                            q = self.local_ledger.positions.get(symbol, 0)
+                            penalty = (
+                                self.quoter.risk_aversion
+                                * self.features[symbol].variance_rate
+                                * self.quoter.inventory_horizon
+                            )
+                            keep_risk = queue_risk_cost(
+                                order.ahead,
+                                order.reservation.remaining,
+                                rate,
+                                0.02,
+                                q,
+                                int(side),
+                                penalty,
+                            )
                             keep = keep_order_value(
                                 order.ahead,
                                 order.reservation.remaining,
@@ -613,9 +888,9 @@ class Simulation:
                                 0.02,
                                 int(side) * (mid - order.reservation.price)
                                 - c.maker_fee_cents / c.tick_cents,
-                                0,
+                                keep_risk,
                                 1.0,
-                                c.cancel_delay / 1000,
+                                self.estimated_cancel_delay,
                             )
                             depth = sum(
                                 q
@@ -624,21 +899,36 @@ class Simulation:
                                 )
                                 if p == price
                             )
+                            replace_risk = queue_risk_cost(
+                                depth, size, rate, 0.02, q, int(side), penalty
+                            )
                             replace_value = keep_order_value(
                                 depth,
                                 size,
                                 rate,
                                 0.02,
                                 int(side) * (mid - price) - c.maker_fee_cents / c.tick_cents,
-                                0,
+                                replace_risk,
                                 1.0,
-                                c.cancel_delay / 1000,
+                                self.estimated_cancel_delay,
                             )
                             change = replace_value > keep
+                        if c.policy in {"robust_optimal", "optimal", "queue_optimal"}:
+                            change = change or (
+                                (self.now - order.sent) / 1e9
+                                > self.quoter.quote_lifetime(self.features[symbol], self.now)
+                            )
                         if change or size < order.reservation.remaining:
                             self.cancel_local(oid)
                 else:
                     self.send(symbol, side, price, size)
+        if c.hedge_probes and self.now % (40 * STEP_NS) == 0:
+            symbol = c.symbols[-1]
+            book = self.observed.get(symbol)
+            if book is not None and book.mid is not None:
+                side = Side.BUY if self.action_rng.random() < 0.5 else Side.SELL
+                price = book.asks[0][0] + 10 if side == Side.BUY else max(1, book.bids[0][0] - 10)
+                self.send(symbol, side, price, 1, aggressive=True, purpose="hedge")
         if c.hedge:
             symbol = c.symbols[1]
             pending = any(o.reservation.symbol == symbol for o in self.local_orders.values())
@@ -647,25 +937,83 @@ class Simulation:
             delta = target - self.local_ledger.positions.get(symbol, 0)
             if c.hedge_ratio is not None:
                 variance = max(self.features[symbol].variance_rate, 1)
+                cost = 1 + c.taker_fee_cents / c.tick_cents
+                forecasts = self.quoter.forecasts
+                book = self.features[symbol].last
+                if (
+                    forecasts is not None
+                    and forecasts.hedge is not None
+                    and book is not None
+                    and book.mid is not None
+                ):
+                    hedge_side = (
+                        -1 if self.local_ledger.positions.get(c.symbols[0], 0) * ratio >= 0 else 1
+                    )
+                    half = (book.asks[0][0] - book.bids[0][0]) / 2
+                    x = self.features[symbol].vector(hedge_side, -half - 10, 0, self.now)
+                    cost = max(0, float(forecasts.hedge.predict(x)[0]))
                 delta = choose_hedge(
                     self.local_ledger.positions.get(c.symbols[0], 0),
                     self.local_ledger.positions.get(symbol, 0),
                     ratio * variance,
                     variance,
-                    1 + c.taker_fee_cents / c.tick_cents,
-                    c.risk_aversion * 0.02,
-                    c.order_size,
+                    cost,
+                    c.risk_aversion * c.hedge_horizon,
+                    c.hedge_order_size,
                 )
+            if c.capacity_policy != "none":
+                delta = self.capacity_hedge
             snap = self.observed.get(symbol)
             if (
                 not pending
-                and abs(delta) >= (1 if c.hedge_ratio is not None else 2)
+                and abs(delta)
+                >= (1 if c.hedge_ratio is not None or c.capacity_policy != "none" else 2)
                 and snap
                 and snap.mid is not None
             ):
                 side = Side.BUY if delta > 0 else Side.SELL
                 price = snap.asks[0][0] + 10 if side == Side.BUY else max(1, snap.bids[0][0] - 10)
-                self.send(symbol, side, price, min(abs(delta), c.order_size), aggressive=True)
+                self.send(
+                    symbol,
+                    side,
+                    price,
+                    min(abs(delta), c.hedge_order_size),
+                    aggressive=True,
+                    purpose="hedge",
+                )
+
+    def capacity_action(self) -> None:
+        c = self.config
+        if c.capacity_policy == "none":
+            return
+        solution = self.controls.capacity
+        assert solution is not None
+        q = sum(self.local_ledger.positions.get(s, 0) for s in c.symbols)
+        free = int(self.capacity_account.available - sum(self.capacity_reserved.values()))
+        if abs(q) > solution.limit:
+            self.capacity_hedge = -int(np.sign(q)) * min(abs(q), free)
+            self.capacity_quote = (int(q < 0), int(q > 0))
+        elif c.capacity_policy == "dynamic":
+            regime = int(self.signed_flow[c.symbols[0]] > 0)
+            hedge, bid, ask = map(int, solution.actions[0, q + solution.limit, free, regime])
+            self.capacity_hedge = hedge
+            self.capacity_quote = (bid, ask)
+        else:
+            hedge = -int(np.sign(q)) if abs(q) == solution.limit and free else 0
+            self.capacity_hedge = hedge
+            self.capacity_quote = (
+                int(q + hedge < solution.limit),
+                int(q + hedge > -solution.limit),
+            )
+        self.audit.append(
+            {
+                "kind": "capacity_state",
+                "time": self.now,
+                "balance": self.capacity_account.available,
+                "reserved": sum(self.capacity_reserved.values()),
+                "net_position": q,
+            }
+        )
 
     def margin_guard(self) -> bool:
         if not isinstance(self.local_ledger, FuturesAccount):
@@ -691,10 +1039,51 @@ class Simulation:
         lower = np.array([self.risk.extremes(s)[0] for s in c.symbols]) * unit
         upper = np.array([self.risk.extremes(s)[1] for s in c.symbols]) * unit
         menus = []
-        shocks = np.linspace(-2, 2, 9)
+        covariance = np.full((n, n), c.correlation)
+        np.fill_diagonal(covariance, 1)
+        eigenvalues, vectors = np.linalg.eigh(covariance)
+        root = vectors @ np.diag(np.sqrt(np.maximum(eigenvalues, 0)))
+        normal = np.random.default_rng(42).normal(size=(24, n)) @ root.T
+        basis = 3 * np.eye(n)
+        joint = np.concatenate(
+            [normal, -normal, basis, -basis, np.full((1, n), 3), np.full((1, n), -3)]
+        )
         for i, symbol in enumerate(c.symbols):
             menu = []
             volatility = np.sqrt(max(self.features[symbol].variance_rate, 1) * 0.02) * c.tick_cents
+            shocks = joint[:, i]
+            desired = self.desired(symbol)
+            expected_edge = 0.0
+            fill_probability = 0.0
+            if desired is not None:
+                bid, ask, buy_size, sell_size = desired
+                book = self.features[symbol].last
+                if book is not None and book.mid is not None:
+                    mid = float(book.mid)
+                    for side, price, allowed in [(1, bid, buy_size), (-1, ask, sell_size)]:
+                        if not allowed:
+                            continue
+                        levels = book.bids if side == 1 else book.asks
+                        ahead = sum(q for p, q in levels if p == price)
+                        x = self.features[symbol].vector(
+                            side, side * (mid - price), ahead, self.now
+                        )
+                        p, markout, error = (
+                            self.quoter.forecasts.estimate(x)
+                            if self.quoter.forecasts
+                            else (0.2, 0.0, 0.0)
+                        )
+                        expected_edge += (
+                            p
+                            * (
+                                side * (mid - price)
+                                + markout
+                                - c.maker_fee_cents / c.tick_cents
+                                - self.quoter.uncertainty_weight * error
+                            )
+                            * c.tick_cents
+                        )
+                        fill_probability += p
             for size in range(c.order_size + 1):
                 buys, sells = np.zeros(n), np.zeros(n)
                 active_buys = sum(
@@ -713,7 +1102,8 @@ class Simulation:
                 )
                 pnl = (
                     self.local_ledger.positions.get(symbol, 0) * volatility * shocks
-                    + size * (2 * c.tick_cents - volatility * abs(shocks)) * 0.2
+                    - max(active_buys, active_sells) * volatility * abs(shocks)
+                    + size * (expected_edge - fill_probability * volatility * abs(shocks))
                 )
                 position = self.local_ledger.positions.get(symbol, 0)
                 prior = max(abs(position - active_sells), abs(position + active_buys))
@@ -776,6 +1166,18 @@ class Simulation:
             self.audit.append({"time": self.now, "kind": "allocation_blocked"})
 
     def stop(self) -> None:
+        if self.trading:
+            for symbol in self.config.symbols:
+                q = self.local_ledger.positions.get(symbol, 0)
+                self.exit_samples[symbol] = {
+                    "features": exit_features(self, symbol, q),
+                    "time": self.now,
+                    "position": q,
+                    "actual_position": self.ledger.positions.get(symbol, 0),
+                    "mark": float(self.marks().get(symbol, Fraction(0))),
+                    "equity": float(self.ledger.equity(self.marks())),
+                }
+                self.recovery[symbol].finish(self.now)
         self.trading = False
         for oid in list(self.local_orders):
             self.cancel_local(oid)
@@ -784,6 +1186,10 @@ class Simulation:
         self.schedule(self.now + int(round(delay * STEP_NS)), 3, "flatten")
 
     def flatten(self) -> None:
+        if self.now > (self.config.steps + 100) * STEP_NS and self.config.capacity_policy != "none":
+            return
+        if not self.config.liquidate:
+            return
         if self.local_orders:
             for oid in list(self.local_orders):
                 self.cancel_local(oid)
@@ -802,7 +1208,7 @@ class Simulation:
                 levels = () if snap is None else (snap.bids if side == Side.SELL else snap.asks)
                 if levels:
                     price = max(1, levels[-1][0] - 10) if side == Side.SELL else levels[-1][0] + 10
-                    self.send(symbol, side, price, abs(position), aggressive=True)
+                    self.send(symbol, side, price, abs(position), aggressive=True, purpose="exit")
 
     def run(self) -> Result:
         c = self.config
@@ -811,6 +1217,12 @@ class Simulation:
             if step % c.quote_interval == 0:
                 self.schedule(step * STEP_NS, 3, "decision")
         self.schedule(c.steps * STEP_NS, 3, "stop")
+        if c.capacity_policy != "none":
+            for step in range(10, c.steps + 101, 10):
+                if self.capacity_rng.random() < 0.2:
+                    self.schedule(
+                        step * STEP_NS + int(c.report_delay * STEP_NS), 2, "capacity_refill"
+                    )
         while self.events:
             event = heapq.heappop(self.events)
             elapsed = (event.time - self.now) / 1e9
@@ -824,7 +1236,7 @@ class Simulation:
             self.now = event.time
             kind, payload = event.kind, event.payload
             self.audit.append({"time": self.now, "kind": kind})
-            if kind in {"feed", "report", "fill"}:
+            if kind in {"feed", "reference", "report", "fill"}:
                 source_time = (
                     payload.exchange_time
                     if kind == "report"
@@ -838,7 +1250,8 @@ class Simulation:
             if kind == "world":
                 self.world(payload)
             elif kind == "feed":
-                if self.features[payload.symbol].update(payload, self.now):
+                current = self.observed.get(payload.symbol)
+                if current is None or payload.timestamp >= current.timestamp:
                     self.observed[payload.symbol] = payload
                     if payload.mid is not None:
                         self.observed_marks[payload.symbol] = payload.mid
@@ -847,10 +1260,30 @@ class Simulation:
                         "bids": payload.bids,
                         "asks": payload.asks,
                     }
+                if not c.reference_feed:
+                    self.features[payload.symbol].update(payload, self.now)
+            elif kind == "reference":
+                if self.features[payload.symbol].update(payload, self.now) and self.trading:
+                    self.recovery[payload.symbol].observe(
+                        payload, self.now, np.sqrt(self.features[payload.symbol].variance_rate)
+                    )
+            elif kind == "capacity_refill":
+                amount = min(1, c.hedge_capacity - self.capacity_actual_balance)
+                self.capacity_actual_balance += amount
+                self.own_report("capacity_credit", (amount, self.now))
+            elif kind == "capacity_credit":
+                amount, source_time = payload
+                if source_time > self.now:
+                    raise AssertionError("Future capacity credit delivered.")
+                self.capacity_account.replenish(amount, 1)
+                if not self.trading:
+                    self.flatten()
             elif kind == "trade":
                 symbol, passive_side, price, quantity, source_time = payload
                 if source_time > self.now:
                     raise AssertionError("Future trade delivered.")
+                self.trade_intensity[symbol].observe(quantity, self.now)
+                self.signed_flow[symbol] = 0.95 * self.signed_flow[symbol] + passive_side * quantity
                 self.trade_volume[symbol] = 0.95 * self.trade_volume[symbol] + quantity
                 for order in self.local_orders.values():
                     r = order.reservation
@@ -862,8 +1295,15 @@ class Simulation:
                 self.cancel_exchange(payload)
             elif kind == "fill":
                 self.local_ledger.apply(*payload)
+                execution = payload[0]
+                if execution.order_id in self.capacity_reserved:
+                    self.capacity_account.use(execution.quantity)
+                    self.capacity_reserved[execution.order_id] -= execution.quantity
+                    if self.capacity_account.available < sum(self.capacity_reserved.values()):
+                        raise AssertionError("Capacity reservations exceeded delivered balance.")
             elif kind == "report":
                 report: OrderReport = payload
+                self.audit[-1].update({"order_id": report.order_id, "status": str(report.status)})
                 local = self.local_orders.get(report.order_id)
                 if local is not None:
                     terminal = report.status != Status.LIVE
@@ -874,6 +1314,7 @@ class Simulation:
                         )
                     self.risk.reconcile(report.order_id, 0 if terminal else report.remaining)
                     if terminal:
+                        self.capacity_reserved.pop(report.order_id, None)
                         del self.local_orders[report.order_id]
                     else:
                         local.pending_new = False
@@ -888,6 +1329,11 @@ class Simulation:
                 self.flatten()
             else:
                 raise AssertionError(f"Unhandled event: {kind}")
+        if (
+            c.capacity_policy != "none"
+            and self.capacity_account.available != self.capacity_actual_balance
+        ):
+            raise AssertionError("Delivered and broker hedge balances did not reconcile.")
         self.record_mark_change()
         final = self.ledger.equity(self.marks())
         expected = c.capital_cents + self.holding_pnl + self.execution_edge - self.ledger.fees
@@ -921,11 +1367,26 @@ class Simulation:
             "risk_rejections": sum(self.rejections.values()),
             "residual_inventory": sum(abs(q) for q in self.ledger.positions.values()),
             "stale_final_marks": sum(
-                self.exchange.snapshot(s).mid is None for s, q in self.ledger.positions.items() if q
+                self.exchange.snapshot(s, "mm" if c.external_valuation else None).mid is None
+                for s, q in self.ledger.positions.items()
+                if q
             ),
             "margin_calls": sum(r["kind"] == "margin_call" for r in self.audit),
+            "maker_edge_cents": float(self.execution_parts["maker"]),
+            "hedge_edge_cents": float(self.execution_parts["hedge"]),
+            "exit_edge_cents": float(self.execution_parts["exit"]),
+            "hedged_units": sum(f["quantity"] for f in self.fill_log if f["purpose"] == "hedge"),
+            "exit_fees_cents": sum(f["fee_cents"] for f in self.fill_log if f["purpose"] == "exit"),
         }
+        metrics.update(
+            {
+                "research_rejections": self.research_rejections,
+                "liquidity_shocks": sum(t.shocks for t in self.recovery.values()),
+                "liquidity_recoveries": sum(t.recoveries for t in self.recovery.values()),
+            }
+        )
         models = {
+            "research": self.controls.record(),
             "forecasts": None if self.quoter.forecasts is None else self.quoter.forecasts.record(),
             "quoter": {
                 "horizon": self.quoter.horizon,
@@ -934,6 +1395,8 @@ class Simulation:
                 "latency_aware": self.quoter.latency_aware,
                 "uncertainty_weight": self.quoter.uncertainty_weight,
                 "typed_uncertainty": self.quoter.typed_uncertainty,
+                "uniform_uncertainty": self.quoter.uniform_uncertainty,
+                "inventory_horizon": self.quoter.inventory_horizon,
                 "inventory_budget": self.quoter.inventory_budget,
                 "max_distance": self.quoter.max_distance,
             },

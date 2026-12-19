@@ -18,3 +18,8 @@ define an assumption; repeating every line of the implementation is not.
 
 Open research questions belong in a versioned study protocol. Do not tune against a
 final holdout, hide failed trials or claim novelty without checking prior work.
+
+The published v0.3 cohort is already inspected. Use development seeds for debugging
+and declare a new evaluation cohort before tuning subsequent claims. The compact
+compressed result bundles in `studies/` intentionally retain all evaluated rows.
+Do not check in complete event logs for every seed; those are reproducible locally.

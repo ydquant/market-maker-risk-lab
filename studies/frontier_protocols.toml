@@ -1,0 +1,68 @@
+version = 1
+as_of = "2026-12-20"
+status = "proposed_not_run"
+scope = "Follow-on work; does not change the frozen v0.3 programme"
+evidence_boundary = "Synthetic correctness and sensitivity; empirical realism needs lawful event data"
+
+[[study]]
+id = "f01"
+question = "Do distributional and visible/blind intervention tests agree about simulator quality?"
+status = "proposed"
+primary = "Conditional statistics, signed impact build-up and relaxation; all controls retained"
+falsification = "Attractive marginal statistics coexist with wrong agent response"
+
+[[study]]
+id = "f02"
+question = "Does continued-market unwind change losses, residuals or strategy rankings?"
+status = "proposed"
+primary = "Paired liquidation loss, censoring, duration and rank reversal"
+falsification = "Results depend on frozen terminal liquidity"
+
+[[study]]
+id = "f03"
+question = "Does the improvement survive matching directional and factor exposure?"
+status = "proposed"
+primary = "Net profit, markouts, exposure, service and hedge turnover"
+falsification = "Direction-matched controls explain the claimed liquidity-provision gain"
+
+[[study]]
+id = "f04"
+question = "Do intended decisions survive numerical and timing layout changes?"
+status = "bounded_diagnostic_only"
+primary = "Prediction deviation, quote/order/fill flips and P&L differences with explicit denominators"
+falsification = "Numerical changes dominate the economic change being tested"
+
+[[study]]
+id = "f05"
+question = "Do profit/risk/service improvements survive financing and quoting obligations?"
+status = "proposed"
+primary = "Frozen out-of-sample frontier with cash costs and opportunity costs separated"
+falsification = "Withdrawal or omitted balance-sheet costs explain the gain"
+
+[[study]]
+id = "f06"
+question = "What is the model-dependent cost of revealing a signal through quotes?"
+status = "proposed"
+primary = "Paired four-cell disclosure difference-in-differences"
+falsification = "Signal gains disappear under quote-updating competitors"
+
+[[study]]
+id = "f07"
+question = "Do jointly priced quote and hedge decisions survive endogenous hedge impact?"
+status = "proposed"
+primary = "Net portfolio P&L, basis, impact build-up/decay and round-trip consistency"
+falsification = "A fixed slippage model reverses the controller ranking"
+
+[[study]]
+id = "f08"
+question = "Can an options policy control nonlinear and correlated execution risk?"
+status = "proposed"
+primary = "Exact account P&L, Greeks with residual attribution and simultaneous-fill stress"
+falsification = "Delta or omitted contract mechanics explain apparent tail protection"
+
+[[study]]
+id = "f09"
+question = "Which gains transfer across structural generators and matched known optima?"
+status = "proposed"
+primary = "Policy rank stability and objective-matched regret"
+falsification = "A weak benchmark or one favourable generator explains the result"

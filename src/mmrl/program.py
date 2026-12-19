@@ -1,5 +1,6 @@
 """The registered synthetic research programme, with explicit development/test folds."""
 
+import json
 from dataclasses import asdict, replace
 from fractions import Fraction
 from typing import Any
@@ -10,8 +11,10 @@ from mmrl.accounting import CashLedger
 from mmrl.artifacts import source_metadata
 from mmrl.control import OptimalQuoter
 from mmrl.core import Instrument, Side
+from mmrl.economics import baseline_config
 from mmrl.evaluation import expected_shortfall, paired_interval
 from mmrl.exchange import Exchange
+from mmrl.integrated import ResearchControls
 from mmrl.markets import generate_path
 from mmrl.portfolio import robust_choice
 from mmrl.research_models import ExitRiskModel, evaluate_capacity, fit_recovery, solve_capacity
@@ -31,6 +34,11 @@ def compare(
     baseline_changes: dict[str, Any] | None = None,
     candidate_changes: dict[str, Any] | None = None,
     typed: bool = False,
+    baseline_controls: ResearchControls | None = None,
+    candidate_controls: ResearchControls | None = None,
+    baseline_quoter: dict[str, Any] | None = None,
+    candidate_quoter: dict[str, Any] | None = None,
+    cache: dict[Any, Any] | None = None,
 ) -> dict[str, Any]:
     if len(seeds) < 2 or len(set(seeds)) != len(seeds):
         raise ValueError("At least two distinct test episodes are required.")
@@ -44,17 +52,37 @@ def compare(
             ("candidate", candidate, candidate_changes or {}, candidate_fit),
         ]:
             cfg = replace(config, seed=seed, policy=policy, **changes)
-            model = OptimalQuoter(
-                calibration.forecasts if calibration is not None and use_fit else None,
-                risk_aversion=cfg.risk_aversion,
-                adaptive=policy == "adaptive",
-                latency_aware=policy == "latency_optimal",
-                uncertainty_weight=1 if policy == "robust_optimal" else 0,
-                typed_uncertainty=typed and name == "candidate",
+            options: dict[str, Any] = {
+                "risk_aversion": cfg.risk_aversion,
+                "adaptive": policy == "adaptive",
+                "latency_aware": policy == "latency_optimal",
+                "uncertainty_weight": 1 if policy == "robust_optimal" else 0,
+                "typed_uncertainty": typed and name == "candidate",
+                "uniform_uncertainty": typed and name == "baseline",
+            }
+            options.update((baseline_quoter if name == "baseline" else candidate_quoter) or {})
+            prototype = baseline_controls if name == "baseline" else candidate_controls
+            controls = ResearchControls() if prototype is None else replace(prototype)
+            key = (
+                cfg,
+                use_fit,
+                id(calibration),
+                json.dumps(options, sort_keys=True),
+                json.dumps(controls.record(), sort_keys=True),
             )
-            result = Simulation(cfg, model).run()
-            model_records[name] = result.models
-            rows[name].append({"seed": seed, "config": asdict(cfg), **result.metrics})
+            if cache is not None and key in cache:
+                metrics, records = cache[key]
+            else:
+                model = OptimalQuoter(
+                    calibration.forecasts if calibration is not None and use_fit else None,
+                    **options,
+                )
+                result = Simulation(cfg, model, controls).run()
+                metrics, records = result.metrics, result.models
+                if cache is not None:
+                    cache[key] = (metrics, records)
+            model_records[name] = records
+            rows[name].append({"seed": seed, "config": asdict(cfg), **metrics})
     a = [r["net_pnl_cents"] for r in rows["candidate"]]
     b = [r["net_pnl_cents"] for r in rows["baseline"]]
     mean, lo, hi = paired_interval(a, b)
@@ -206,116 +234,168 @@ def shared_hedge_study() -> dict[str, Any]:
 
 
 def run_program(
-    steps: int = 500, train_episodes: int = 8, test_episodes: int = 6
+    steps: int = 500,
+    train_episodes: int = 8,
+    test_episodes: int = 6,
+    progress: Any = None,
+    test_seed_start: int = 90000,
 ) -> dict[str, Any]:
     if min(train_episodes, test_episodes) < 2 or train_episodes > 64 or test_episodes > 256:
         raise ValueError(
-            "Use 2-64 training and 2-256 test episodes to preserve the reserved seed folds."
+            "Use 2-64 training and 2-256 test episodes to preserve reserved seed folds."
         )
-    calibration = calibrate(tuple(range(train_episodes)), steps)
-    seeds = tuple(range(1000, 1000 + test_episodes))
-    config = Config(steps=steps, market_family="jump", variable_latency=True)
+    provenance = source_metadata()
+    note = progress or (lambda _: None)
+    note("Calibrating four forecast families and executable exit/recovery labels")
+    calibration = calibrate(tuple(range(30000, 30000 + train_episodes)), steps)
+    seeds = tuple(range(test_seed_start, test_seed_start + test_episodes))
+    reserved = (
+        set(calibration.seeds)
+        | {seed + 100000 for seed in calibration.seeds}
+        | {40000, 40001, 70000, 70001}
+    )
+    if set(seeds) & reserved:
+        raise ValueError("Evaluation episodes overlap a fitting or selection cohort.")
+    config = baseline_config(steps)
     studies: dict[str, Any] = {}
-    studies["e01"] = compare(config, "linear", "adaptive", seeds, calibration)
-    studies["e02"] = compare(config, "optimal", "optimal", seeds, calibration, baseline_fit=False)
-    studies["e03"] = compare(config, "optimal", "latency_optimal", seeds, calibration)
+    cache: dict[Any, Any] = {}
+
+    def evaluate(identifier: str, cfg: Config, a: str, b: str, **kwargs: Any) -> None:
+        note("Running " + identifier.upper())
+        studies[identifier] = compare(cfg, a, b, seeds, calibration, cache=cache, **kwargs)
+
+    evaluate("e01", config, "baseline", "adaptive")
+    evaluate("e02", config, "optimal", "optimal", baseline_fit=False)
+    evaluate("e03", config, "optimal", "latency_optimal")
     validation = []
     candidates = [0.01, 0.03, 0.1]
     for risk in candidates:
         scores = []
         for family in ["clustered", "thin"]:
-            runs = [
-                Simulation(
-                    replace(
-                        config,
-                        policy="robust_optimal",
-                        market_family=family,
-                        seed=seed,
-                        risk_aversion=risk,
-                    ),
-                    OptimalQuoter(calibration.forecasts, risk_aversion=risk, uncertainty_weight=1),
-                )
-                .run()
-                .metrics["net_pnl_cents"]
-                for seed in [100, 101]
-            ]
-            scores.append(float(np.mean(runs)))
+            report = compare(
+                replace(config, market_family=family, risk_aversion=risk),
+                "robust_optimal",
+                "robust_optimal",
+                (40000, 40001),
+                calibration,
+                cache=cache,
+            )
+            scores.append(float(np.mean([r["net_pnl_cents"] for r in report["rows"]["candidate"]])))
         validation.append(scores)
     selected = robust_choice(validation)
-    studies["e04"] = compare(
-        replace(config, stress=True),
+    evaluate(
+        "e04",
+        replace(config, market_family="jump", volatility=0.7, stress=True),
         "optimal",
         "robust_optimal",
-        seeds,
-        calibration,
         candidate_changes={"risk_aversion": candidates[selected]},
     )
     studies["e04"]["selection"] = {
-        "validation_seeds": [100, 101],
+        "validation_seeds": [40000, 40001],
         "candidates": candidates,
         "development_scenarios": ["clustered", "thin"],
         "payoffs": validation,
         "selected": selected,
     }
     ratio = float(calibration.covariance[0, 1] / calibration.covariance[1, 1])
-    pair = replace(config, symbols=("A", "B"), quote_secondary=False)
-    studies["e05"] = compare(
-        pair,
-        "optimal",
-        "optimal",
-        seeds,
-        calibration,
-        candidate_changes={"hedge": True, "hedge_ratio": ratio},
+    pair = replace(
+        config, symbols=("A", "B"), quote_secondary=False, volatility=0.7, initial_inventory=(6, 0)
     )
-    studies["e06"] = compare(config, "optimal", "queue_optimal", seeds, calibration)
+    evaluate(
+        "e05", pair, "optimal", "optimal", candidate_changes={"hedge": True, "hedge_ratio": ratio}
+    )
+    evaluate("e06", config, "optimal", "queue_optimal")
     portfolio = replace(config, symbols=("A", "B", "C"), correlation=0.5)
-    studies["p01"] = compare(
-        portfolio, "optimal", "optimal", seeds, calibration, candidate_changes={"coordinated": True}
-    )
-    studies["p02"] = compare(
+    evaluate("p01", portfolio, "optimal", "optimal", candidate_changes={"coordinated": True})
+    evaluate(
+        "p02",
         portfolio,
         "optimal",
         "optimal",
-        seeds,
-        calibration,
         baseline_changes={"coordinated": True},
         candidate_changes={"coordinated": True, "scenario_allocation": True},
     )
     studies["p03"] = shared_hedge_study()
-    studies["p04"] = compare(
-        replace(portfolio, stress=True, market_family="thin"),
+    evaluate(
+        "p04",
+        replace(portfolio, stress=True, market_family="thin", volatility=0.7),
         "optimal",
         "optimal",
-        seeds,
-        calibration,
         baseline_changes={"coordinated": True},
         candidate_changes={"coordinated": True, "scenario_allocation": True},
     )
-    studies["r01"] = exit_study()
-    coupled = compare(
-        replace(config, coupled_stress=True), "optimal", "latency_optimal", seeds, calibration
+    evaluate(
+        "r01",
+        config,
+        "optimal",
+        "optimal",
+        candidate_controls=ResearchControls(exit_model=calibration.exit_model),
     )
-    independent = compare(
-        replace(config, coupled_stress=False), "optimal", "latency_optimal", seeds, calibration
-    )
-    path_a = generate_path(42, 500, 1, 0, "clustered", True)
-    path_b = generate_path(42, 500, 1, 0, "clustered", False)
+    studies["r01"]["reference"] = exit_study()
     studies["r02"] = {
-        "coupled": coupled,
-        "shifted_coupling": independent,
-        "factor_marginals_match": bool(
-            np.array_equal(np.sort(path_a.depth), np.sort(path_b.depth))
-            and np.array_equal(path_a.delay, path_b.delay)
+        "coupled": compare(
+            replace(config, market_family="jump", volatility=0.7),
+            "optimal",
+            "latency_optimal",
+            seeds,
+            calibration,
+            cache=cache,
         ),
-        "definition": (
-            "Circular depth shift preserves empirical marginals and circular persistence."
+        "shifted_coupling": compare(
+            replace(config, market_family="jump", volatility=0.7, coupled_stress=False),
+            "optimal",
+            "latency_optimal",
+            seeds,
+            calibration,
+            cache=cache,
+        ),
+        "factor_marginals_match": bool(
+            np.array_equal(
+                np.sort(generate_path(42, 500, 1, 0, "clustered", True).depth),
+                np.sort(generate_path(42, 500, 1, 0, "clustered", False).depth),
+            )
         ),
     }
-    studies["r03"] = compare(
-        config, "robust_optimal", "robust_optimal", seeds, calibration, typed=True
+    evaluate(
+        "r03",
+        replace(
+            config,
+            order_size=2,
+            symbols=("A", "B"),
+            quote_secondary=False,
+            hedge=True,
+            hedge_ratio=ratio,
+        ),
+        "robust_optimal",
+        "robust_optimal",
+        typed=True,
     )
-    studies["r04"] = recovery_study()
-    studies["r05"] = capacity_study()
+    evaluate(
+        "r04",
+        replace(config, stress=True),
+        "optimal",
+        "optimal",
+        baseline_controls=ResearchControls(recovery_mode="cooldown"),
+        candidate_controls=ResearchControls(
+            recovery_model=calibration.recovery_model, recovery_mode="learned"
+        ),
+    )
+    studies["r04"]["reference"] = recovery_study()
+    capacity = solve_capacity(hedge_cost=2, terminal_cost=3)
+    evaluate(
+        "r05",
+        replace(
+            config, symbols=("A", "B"), hedge=True, quote_secondary=False, initial_inventory=(3, 0)
+        ),
+        "baseline",
+        "baseline",
+        baseline_changes={"capacity_policy": "static"},
+        candidate_changes={"capacity_policy": "dynamic"},
+        baseline_controls=ResearchControls(capacity=capacity),
+        candidate_controls=ResearchControls(capacity=capacity),
+    )
+    studies["r05"]["reference"] = capacity_study()
+    note("Running development frontiers and latency sweep")
     frontier = development_frontier(config, calibration)
     delay_sweep = {
         str(delay): compare(
@@ -324,36 +404,128 @@ def run_program(
             ),
             "optimal",
             "latency_optimal",
-            (100, 101),
+            (40000, 40001),
             calibration,
+            cache=cache,
         )
         for delay in [0, 0.1, 1, 10, 100]
     }
-    forecast_validation = validate_forecasts(calibration, (2000, 2001), steps)
+    note("Evaluating selected control interactions")
+    interactions = {}
+    designs: dict[str, tuple[Config, list[tuple[str, bool, dict[str, Any], dict[str, Any]]]]] = {
+        "inventory_queue": (
+            config,
+            [
+                ("optimal", True, {}, {}),
+                ("optimal", True, {}, {"adaptive": True}),
+                ("queue_optimal", True, {}, {}),
+                ("queue_optimal", True, {}, {"adaptive": True}),
+            ],
+        ),
+        "forecasts_latency": (
+            config,
+            [
+                ("optimal", False, {}, {}),
+                ("optimal", True, {}, {}),
+                ("latency_optimal", False, {}, {}),
+                ("latency_optimal", True, {}, {}),
+            ],
+        ),
+        "inventory_hedging": (
+            pair,
+            [
+                ("optimal", True, {}, {}),
+                ("optimal", True, {}, {"adaptive": True}),
+                ("optimal", True, {"hedge": True, "hedge_ratio": ratio}, {}),
+                ("optimal", True, {"hedge": True, "hedge_ratio": ratio}, {"adaptive": True}),
+            ],
+        ),
+    }
+    for name, (cfg, cases) in designs.items():
+        cells = []
+        for policy, fitted, changes, options in cases:
+            report = compare(
+                replace(cfg, **changes),
+                policy,
+                policy,
+                seeds,
+                calibration,
+                baseline_fit=fitted,
+                candidate_fit=fitted,
+                baseline_quoter=options,
+                candidate_quoter=options,
+                cache=cache,
+            )
+            cells.append(
+                {"rows": report["rows"]["baseline"], "models": report["models"]["baseline"]}
+            )
+        values = np.array([[r["net_pnl_cents"] for r in cell["rows"]] for cell in cells])
+        effect = values[3] - values[1] - values[2] + values[0]
+        mean, low, high = paired_interval(effect, np.zeros(len(seeds)))
+        interactions[name] = {
+            "cell_order": ["00", "10", "01", "11"],
+            "cells": cells,
+            "mean_interaction_cents": mean,
+            "paired_95_interval": [low, high],
+            "per_seed": effect.tolist(),
+        }
+    note("Evaluating full regime matrix")
+    regimes = {}
+    regime_cases: dict[str, dict[str, Any]] = {
+        "quiet": {"volatility": 0.0, "informed_fraction": 0.0},
+        "ordinary": {},
+        "jump": {
+            "market_family": "jump",
+            "volatility": 0.7,
+            "informed_fraction": 1.0,
+            "background_takes": True,
+        },
+        "thin": {"market_family": "thin", "volatility": 0.7, "stress": True},
+    }
+    for name, changes in regime_cases.items():
+        regimes[name] = compare(
+            replace(config, **changes), "baseline", "optimal", seeds, calibration, cache=cache
+        )
+    note("Checking forecast calibration on independent episodes")
+    forecasts = validate_forecasts(calibration, (70000, 70001), steps)
+    if source_metadata()["package_source_sha256"] != provenance["package_source_sha256"]:
+        raise ValueError("Source changed during the study. Re-run the frozen package.")
     return {
-        "version": "0.2.0",
-        "provenance": source_metadata(),
+        "version": "0.3.0",
+        "provenance": provenance,
         "environment": "synthetic_only",
         "empirical_calibration": False,
         "training_seeds": list(calibration.seeds),
-        "validation_seeds": [100, 101],
+        "validation_seeds": [40000, 40001],
         "test_seeds": list(seeds),
         "calibration": {
             "orders": calibration.order_examples,
             "fills": calibration.filled_examples,
             "family": calibration.family,
+            "training_config": None
+            if calibration.training_config is None
+            else asdict(calibration.training_config),
             "covariance": calibration.covariance.tolist(),
             "models": calibration.forecasts.record(),
+            "auxiliary_counts": calibration.auxiliary_counts,
+            "exit_model": None
+            if calibration.exit_model is None
+            else calibration.exit_model.record(),
+            "recovery_model": None
+            if calibration.recovery_model is None
+            else calibration.recovery_model.record(),
         },
         "studies": studies,
         "development_frontier": frontier,
         "development_latency_sweep_ms": delay_sweep,
-        "forecast_validation": forecast_validation,
+        "regime_matrix": regimes,
+        "interactions": interactions,
+        "forecast_validation": forecasts,
         "limitations": [
-            "No empirical data or live-performance claim.",
-            "Finite-action optimality is conditional on the specified models.",
-            "Test episodes are short; tail estimates are exploratory.",
-            "Activity is reported; frontier matching requires the explicit size/threshold sweeps.",
+            "Synthetic assumptions are declared, not empirically calibrated.",
+            "All test seeds retained. No guarantee of profit in every market.",
+            "Finite-state capacity policy is a reference approximation in the full exchange.",
+            "Activity mismatch and incomplete exits remain explicit.",
         ],
     }
 
@@ -366,7 +538,7 @@ def development_frontier(config: Config, calibration: Calibration) -> dict[str, 
                 replace(config, order_size=size, risk_aversion=risk),
                 "linear",
                 "optimal",
-                (100, 101),
+                (40000, 40001),
                 calibration,
             )
             for name in ["baseline", "candidate"]:
@@ -407,7 +579,7 @@ def development_frontier(config: Config, calibration: Calibration) -> dict[str, 
             }
         )
     return {
-        "selection_seeds": [100, 101],
+        "selection_seeds": [40000, 40001],
         "points": points,
         "activity_matching": matched,
         "final_test_selection": False,

@@ -1,6 +1,7 @@
 """Estimators and finite-state controls for the five registered research questions."""
 
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -23,6 +24,35 @@ class ExitRiskModel:
     Loss inputs are declared upper bounds for censored records, not invented fills.
     Wilson intervals cover binomial sampling under its assumptions, not model shift.
     """
+
+    def record(self) -> dict[str, Any]:
+        return {
+            k: getattr(self, k).tolist()
+            for k in ["mean", "scale", "features", "duration", "completed", "losses"]
+        }
+
+    @classmethod
+    def restore(cls, record: dict[str, Any]) -> "ExitRiskModel":
+        model = cls()
+        for key in ["mean", "scale", "features", "duration", "losses"]:
+            setattr(model, key, np.asarray(record[key], float))
+        model.completed = np.asarray(record["completed"], bool)
+        if (
+            model.features.ndim != 2
+            or model.mean.shape != (model.features.shape[1],)
+            or model.scale.shape != model.mean.shape
+            or np.any(model.scale <= 0)
+            or any(
+                a.shape != (len(model.features),)
+                for a in [model.duration, model.losses, model.completed]
+            )
+            or not all(
+                np.isfinite(a).all()
+                for a in [model.mean, model.scale, model.features, model.duration, model.losses]
+            )
+        ):
+            raise ValueError("Invalid exit model record.")
+        return model
 
     def fit(
         self,
@@ -77,6 +107,28 @@ class RecoveryModel:
     mean: NDArray[np.float64]
     scale: NDArray[np.float64]
     coefficients: NDArray[np.float64]
+
+    def record(self) -> dict[str, Any]:
+        return {
+            "mean": self.mean.tolist(),
+            "scale": self.scale.tolist(),
+            "coefficients": self.coefficients.tolist(),
+        }
+
+    @classmethod
+    def restore(cls, record: dict[str, Any]) -> "RecoveryModel":
+        mean, scale, beta = (
+            np.asarray(record[k], float) for k in ["mean", "scale", "coefficients"]
+        )
+        if (
+            mean.ndim != 1
+            or scale.shape != mean.shape
+            or beta.shape != (len(mean) + 1,)
+            or np.any(scale <= 0)
+            or not all(np.isfinite(a).all() for a in [mean, scale, beta])
+        ):
+            raise ValueError("Invalid recovery model record.")
+        return cls(mean, scale, beta)
 
     def probability(self, features: ArrayLike, horizon: float) -> NDArray[np.float64]:
         x = np.atleast_2d(np.asarray(features, float))

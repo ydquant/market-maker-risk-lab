@@ -1,5 +1,6 @@
 """A run should be inspectable without importing the simulator."""
 
+import gzip
 import hashlib
 import json
 import platform
@@ -15,7 +16,16 @@ from mmrl.simulation import Result
 
 
 def write_json(path: Path, value: Any) -> None:
-    path.write_text(json.dumps(value, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+    encoded = (json.dumps(value, indent=2, allow_nan=False) + "\n").encode()
+    if path.suffix == ".gz":
+        path.write_bytes(gzip.compress(encoded, mtime=0))
+    else:
+        path.write_bytes(encoded)
+
+
+def read_json(path: Path) -> Any:
+    data = path.read_bytes()
+    return json.loads(gzip.decompress(data) if path.suffix == ".gz" else data)
 
 
 def source_metadata() -> dict[str, Any]:
@@ -87,7 +97,10 @@ def write_run(result: Result, directory: Path) -> None:
         "margin_per_unit_cents": result.config.margin_per_unit,
         "empirically_calibrated": False,
         "borrowing": "synthetic, zero cost, bounded by inventory and gross limits",
-        "background_agents": "exogenous replenished liquidity; no agent capital constraints",
+        "background_agents": "finite shared-book participants with cash/inventory reservations",
+        "participant_capital_cents": result.config.participant_capital_cents,
+        "external_valuation": result.config.external_valuation,
+        "atomic_refresh": result.config.atomic_refresh,
         "fees": "constant per-unit cents; no institutional rebate assumed",
         "files": {
             name: hashlib.sha256((directory / name).read_bytes()).hexdigest() for name in files

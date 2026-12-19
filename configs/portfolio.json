@@ -1,13 +1,23 @@
 {
-  "seed": 1000,
+  "seed": 90000,
   "steps": 1000,
   "policy": "optimal",
-  "market_family": "jump",
-  "symbols": ["A", "B", "C"],
+  "market_family": "clustered",
+  "symbols": [
+    "A",
+    "B",
+    "C"
+  ],
   "correlation": 0.5,
   "variable_latency": true,
   "coordinated": true,
   "scenario_allocation": true,
   "capital_cents": 1000000,
-  "gross_limit_cents": 200000
+  "gross_limit_cents": 200000,
+  "volatility": 0.15,
+  "informed_fraction": 0.3,
+  "background_takes": false,
+  "reference_feed": true,
+  "external_valuation": true,
+  "atomic_refresh": true
 }

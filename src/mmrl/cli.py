@@ -2,10 +2,13 @@
 
 import argparse
 import json
+import sys
+from dataclasses import replace
 from pathlib import Path
 
 from mmrl.artifacts import plot_run, write_json, write_run
 from mmrl.control import OptimalQuoter
+from mmrl.economics import baseline_config, run_economic_audit
 from mmrl.experiments import STUDIES, run_study
 from mmrl.program import run_program
 from mmrl.reporting import dashboard
@@ -36,8 +39,9 @@ def main(argv: list[str] | None = None) -> None:
             "robust_optimal",
             "queue_optimal",
             "hjb",
+            "baseline",
         ],
-        default="inventory",
+        default="baseline",
     )
     demo.add_argument("--seed", type=int, default=42)
     demo.add_argument("--steps", type=int, default=1000)
@@ -46,7 +50,9 @@ def main(argv: list[str] | None = None) -> None:
     demo.add_argument(
         "--fit", action="store_true", help="Fit forecasts on separate synthetic probe episodes"
     )
-    demo.add_argument("--market", choices=["simple", "clustered", "jump", "thin"], default="simple")
+    demo.add_argument(
+        "--market", choices=["simple", "clustered", "jump", "thin"], default="clustered"
+    )
     configured = commands.add_parser("run", help="Run a saved simulation configuration")
     configured.add_argument("--config", type=Path, required=True)
     configured.add_argument("--output", type=Path, required=True)
@@ -56,6 +62,10 @@ def main(argv: list[str] | None = None) -> None:
     suite.add_argument("--train-episodes", type=int, default=8)
     suite.add_argument("--test-episodes", type=int, default=6)
     suite.add_argument("--output", type=Path, default=Path("artifacts/research.json"))
+    audit = commands.add_parser("audit", help="Run the complete paired economic friction audit")
+    audit.add_argument("--steps", type=int, default=1000)
+    audit.add_argument("--seeds", type=int, default=32)
+    audit.add_argument("--output", type=Path, default=Path("artifacts/economic-audit.json"))
     replay = commands.add_parser("dashboard", help="Create a self-contained offline replay")
     replay.add_argument("--run", type=Path, required=True)
     replay.add_argument("--output", type=Path, required=True)
@@ -69,16 +79,21 @@ def main(argv: list[str] | None = None) -> None:
         if args.command in {"demo", "run"}:
             if args.command == "run":
                 settings = json.loads(args.config.read_text())
+                if "initial_inventory" in settings:
+                    settings["initial_inventory"] = tuple(settings["initial_inventory"])
                 if "symbols" in settings:
                     settings["symbols"] = tuple(settings["symbols"])
                 config = Config(**settings)
             else:
-                config = Config(
-                    seed=args.seed, steps=args.steps, policy=args.policy, market_family=args.market
+                config = replace(
+                    baseline_config(args.steps),
+                    seed=args.seed,
+                    policy=args.policy,
+                    market_family=args.market,
                 )
             quoter = None
             if args.fit:
-                training = calibrate()
+                training = calibrate(template=config)
                 if config.seed in training.seeds:
                     raise ValueError(
                         "The demonstration seed must be separate from calibration seeds."
@@ -98,10 +113,25 @@ def main(argv: list[str] | None = None) -> None:
         elif args.command == "dashboard":
             dashboard(args.run, args.output)
             print(str(args.output))
+        elif args.command == "audit":
+            if args.output.exists() or not 2 <= args.seeds <= 256:
+                raise ValueError("Choose a new audit output and 2-256 seeds.")
+            result_audit = run_economic_audit(
+                tuple(range(60000, 60000 + args.seeds)),
+                args.steps,
+                lambda message: print(message, file=sys.stderr, flush=True),
+            )
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            write_json(args.output, result_audit)
         elif args.command == "research":
             if args.output.exists():
                 raise ValueError("Research output already exists.")
-            programme = run_program(args.steps, args.train_episodes, args.test_episodes)
+            programme = run_program(
+                args.steps,
+                args.train_episodes,
+                args.test_episodes,
+                progress=lambda message: print(message, file=sys.stderr, flush=True),
+            )
             args.output.parent.mkdir(parents=True, exist_ok=True)
             write_json(args.output, programme)
             print(

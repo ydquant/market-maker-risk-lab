@@ -84,7 +84,11 @@ For standardised submission-time features $z=(x-\bar x)/s$, the fill model is
 $p(x)=\operatorname{logit}^{-1}(\beta_0+z^\top\beta)$. It minimises summed binomial
 negative log likelihood plus $\lambda\|\beta\|^2/2$; the intercept is unpenalised.
 The conditional signed markout model minimises squared error with the same ridge
-convention. It predicts $E[\eta(m_{t+h}-m_t)\mid\text{fill},x]$ in ticks. Feature
+convention. It predicts $E[\eta(m_{T+h}-m_{\mathrm{obs}})\mid\text{fill},x]$ in ticks,
+where $T$ is the first eligible fill time and $m_{\mathrm{obs}}$ is the frozen
+submission-time observed midpoint. Thus observed entry edge plus this forecast equals
+expected value at the future mark relative to the actual fill price. Using the fill-time
+midpoint here would omit the decision-to-fill price move. Feature
 scaling, coefficients, residual scale, label cutoff and ensemble members are saved.
 
 The quoter enumerates integer price distances 0–4 and sizes 0–configured size on
@@ -93,14 +97,18 @@ non-reducing actions beyond the soft limit. Within the assumed model it maximise
 
 $$E\left[\sum_{s\in\{-1,1\}} I_s n_s
 \{s(m-p_s)+\widehat{a}_s-f-c_s-w u_s\}
--\frac{\gamma\sigma^2h}{2}\{(q+I_b n_b-I_a n_a)^2-q^2\}\right].$$
+-\frac{\gamma\sigma^2h_I}{2}\{(q+I_b n_b-I_a n_a)^2-q^2\}\right].$$
 
 Here $I_s$ is a Bernoulli block fill, $n_s$ is size, $\widehat a_s$ is signed
 conditional markout, $u_s$ is markout ensemble disagreement and $f$ is fee in ticks
 (`maker_fee_cents/tick_cents`). The sides are assumed independent. Consequently the
-cross term $+\gamma\sigma^2h\,p_bp_a n_b n_a$ must be added to the sum of separate
+cross term $+\gamma\sigma^2h_I\,p_bp_a n_b n_a$ must be added to the sum of separate
 side values. Omitting it overstates quadratic inventory cost when both sides fill.
 This approximation does not model the full partial-fill joint distribution.
+Arrival eligibility is $h=0.02$ seconds from submission; the target mark is $h$
+after the eligible fill (up to 0.04 seconds from submission). The separate quadratic
+inventory horizon is $h_I=0.2$ seconds. The soft-limit heuristic below still uses $h$.
+Neither horizon is estimated from real inventory holding times.
 
 The effective penalty increases with current utilisation. Adaptive limits use
 
@@ -112,7 +120,7 @@ multiplier, not a valid tail quantile for the jump generator. This is a transpar
 risk heuristic, not a probabilistic guarantee. Existing excess inventory may be
 reduced after the limit shrinks. Latency protection subtracts
 $c_s=0.5\sqrt{\sigma^2\widehat L}$ per unit, where $\widehat L$ is an observed
-cancel-report round trip. It is conservative transport-risk allowance, not an exact
+cancel-report round trip. It is a declared transport-risk allowance, not an exact
 optimal stale-quote valuation.
 
 For correlated quoting, the scalar risk position is $q_i+\rho\sum_{j\ne i}q_j$.
@@ -142,9 +150,13 @@ is expected fill times edge, minus supplied inventory cost and
 $v(1-e^{-\nu L})$ harmful-move cost during cancellation. Keep and replace values use
 their different ahead volumes. Actual execution remains FIFO and finite, regardless
 of this estimator. Same-price trade prints reduce estimated ahead volume; uncertain
-cancellations do not magically reveal exact rank. The current simulator supplies
-zero extra inventory cost and a declared hazard to this queue comparison; the main
-quote action still prices inventory risk.
+cancellations do not magically reveal exact rank. In v0.3 the queue comparison
+also prices the quadratic increment using both capped-fill moments. If $Y$ is
+the capped queue fill, $E[Y^2]=\sum_{j=1}^v(2j-1)P(N\ge a+j)$, so the inventory
+cost is $\kappa(2q\eta E[Y]+E[Y^2])/2$. Tests compare an explicit Poisson sum.
+The delivered-volume rate is clock-decayed: $\widehat\lambda(t)=\sum_{t_j\le t}
+v_j\exp(-(t-t_j)/\tau)/\tau$, with $\tau=0.05$ seconds. This is a causal
+rate estimate, not the hidden arrival intensity; it assumes zero volume before start.
 
 ## Integer hedging and shared allocation
 
@@ -177,7 +189,8 @@ $$\sum_s p_s\Pi_s(a)-\lambda\operatorname{ES}_\alpha(-\Pi(a)),\qquad
 It checks scenario loss values as candidate $z$; a piecewise-linear convex objective
 has a minimum at such a value. P&L is additive under the supplied scenario model,
 then selected orders must clear the shared exchange. The reference coordinator
-uses nine common-factor shocks and conservative incremental two-sided fill boxes;
+uses 24 Gaussian factor vectors, their negatives, signed idiosyncratic basis shocks,
+two common extreme shocks, and conservative incremental two-sided fill boxes;
 its scenarios are an explicit assumption, not calibrated ES forecasts.
 
 Synthetic futures initial margin reserves the worst absolute outstanding quantity
@@ -219,5 +232,92 @@ Reported scores are spread reward minus hedge cost, running risk and terminal ex
 cost, hence **risk-adjusted utility**, not cash P&L.
 
 R02 changes stress dependence while holding empirical factor marginals fixed. R03
-uses separate bootstrap price/fill disagreements for edge penalties and size limits.
+uses four bootstrap disagreement families for edge penalties, size, quote lifetime
+and hedge-related inventory limits.
 These are falsifiable controls; no statistical result here establishes originality.
+
+
+## Independent economic baseline
+
+The oracle in `economics.py` uses a different, deliberately tractable environment.
+At each of $n$ opportunities a customer arrives with probability $p$ and buys or
+sells one unit with equal probability. Our bid/ask are $m-d,m+d$. Just before an
+informed execution, the reference moves $a$ ticks in the customer's direction.
+Old inventory has zero expected holding gain because the next sign is independent.
+Each new fill therefore earns $d-a-f_m$ in expected cents when a tick is one cent.
+At the end, we cancel quotes and flatten against finite external liquidity at
+$m\pm d$, paying taker fee $f_t$ per unit. Then
+
+$$E[\Pi_n]=(d-a-f_m)np-(d+f_t)E|q_n|.$$
+
+We compute the lazy random-walk distribution exactly:
+
+$$P_{t+1}(q)=(1-p)P_t(q)+\tfrac p2P_t(q-1)+\tfrac p2P_t(q+1),\quad P_0(0)=1.$$
+
+Pathwise for $a=0$, $\Pi_n=(d-f_m)N-(d+f_t)|q_n|$. Tests compare this identity
+with actual exchange fills and independently verify expected gain, adverse-flow
+loss and fee-induced loss. The oracle proves those model mechanics, not the
+profitability of a realistic market. The full event simulator is checked separately.
+
+## Friction attribution
+
+The audit evaluates all $2^5$ combinations of informed customer flow, transport,
+taker fees, aggressive background liquidity and terminal liquidation, on the same
+paired seeds. For each factor $i$, exact Shapley contribution is
+
+$$\phi_i=\sum_{S\subseteq N\setminus\{i\}}
+\frac{|S|!(|N|-|S|-1)!}{|N|!}[v(S\cup\{i\})-v(S)].$$
+
+This averages over every interaction ordering; $\sum_i\phi_i=v(N)-v(\varnothing)$
+is asserted per seed. Paired bootstrap intervals use whole episodes. A contribution
+is relative to this finite counterfactual world and parameter setting, not a
+universal attribution of market-maker profits. No-exit cells carry marked residuals;
+the exit factor compares an executable unwind with holding them. Structural cases
+separately vary quote competitiveness, atomic snapshots, own-book features, volatility
+and valuation. Their combination emulates old assumptions, not an exact replay of v0.2.
+
+## Four forecast families and executable research
+
+All families use frozen training-only scaling and whole-session bootstrap ensembles.
+Fill is logistic; conditional markout is ridge regression; latency predicts
+$\log(1+L_{\mathrm{ms}})$; conditional hedge cost predicts actual filled VWAP
+crossing cost plus fees in ticks. Failed hedge attempts never become zero-cost labels.
+Normalised latency/hedge disagreement is ensemble standard deviation divided by
+training residual RMS (floor $10^{-3}$). Uniform R03 converts these plus fill error
+to one tick-scaled edge penalty. Typed R03 keeps price error in edge, caps size by
+fill error, limits inventory by hedge error and shortens lifetime by latency error.
+These mappings are explicit heuristics, not an optimal uncertainty decomposition.
+Hedge-error inputs project a hypothetical opposite-side crossing ten ticks beyond
+the touch with no resting queue. Actual hedge decisions use their own delivered book.
+
+The integer hedge objective uses covariance rates times a separate 0.5-second risk
+horizon. Rates are estimated from non-overlapping training returns, normally 100 ms,
+then scaled to seconds with a small positive diagonal ridge. E05 starts with a
+carried A position to test active hedges. Unit probe costs used at sizes up to three
+are an approximation; actual execution still pays finite-depth VWAP and all fees.
+
+Executable R01's nearest-neighbour states include the worst pending inventory bound,
+depth, spread, observed volatility, book age, cancel-delay estimate and pending size.
+Unfinished exit labels use a conservative bound from the declared positive bounded
+price universe; this pessimism can reject useful activity. R04 detects depth below
+55% of its historical EWMA or spread above twice its EWMA, freezes pre-shock levels,
+and requires three observations at depth >=80% and spread <=120% to label recovery.
+During an active episode it fits the hazard on observed intervals with only the
+last interval marked as an event. Fixed cooldown is 20 ms; learned resumption uses
+predicted 20 ms recovery probability with a 0.5 admission threshold. A positive
+single-unit quote remains tradable above that threshold. Shutdown right-censors
+active episodes before late reports drain.
+
+Executable R05 applies the first-stage finite-state policy repeatedly to delivered
+net inventory, observed flow sign and free hedge units. The broker separately tracks
+actual capacity; delayed ordered reports reconcile fills and credits. Pending orders
+reserve units and both extremes of net inventory until terminal status. It is an
+approximate mapping of a synchronous Markov policy to an asynchronous exchange.
+Its actual account P&L is reported separately from the exact DP's utility score.
+
+
+The full simulator's competitive baseline differs deliberately from the tractable
+oracle: its quote centre is $m_{\mathrm{external}}-0.15q$ and its half-spread is
+$\max(1,d)$, with bid rounded down and ask rounded up. This mild inventory skew
+is a transparent heuristic. The independent random-walk oracle has no skew and its
+closed-form expectation must not be assigned to the richer baseline unchanged.

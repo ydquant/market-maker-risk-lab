@@ -1,9 +1,15 @@
-version = 2
-package_version = "0.2.0"
+version = 3
+package_version = "0.3.0"
 environment = "synthetic_only"
 empirical_calibration = false
-selection_seeds = [100, 101]
-forecast_validation_seeds = [2000, 2001]
+training_seeds_start = 30000
+carried_training_offset = 100000
+selection_seeds = [40000, 40001]
+evaluation_seeds_start = 90000
+evaluation_episodes = 100
+audit_seeds_start = 60000
+audit_episodes = 32
+forecast_validation_seeds = [70000, 70001]
 trading_primary = "paired mean net P&L difference in cents; report exposure and participation"
 interval = "paired whole-episode bootstrap; exploratory, no adjusted significance claim"
 activity_matching = "development size/risk frontier; unmatched comparisons remain explicit"
@@ -12,7 +18,7 @@ activity_matching = "development size/risk frontier; unmatched comparisons remai
 id = "e01"
 status = "implemented_synthetic"
 environment = "interactive_synthetic"
-baseline = "linear skew"
+baseline = "competitive unit quotes"
 candidate = "adaptive finite-action quotes"
 falsification = "risk control loses its advantage at comparable participation"
 
@@ -91,9 +97,9 @@ falsification = "protective effect fails in an alternative joint stress family"
 [[study]]
 id = "r01"
 status = "implemented_synthetic"
-environment = "controlled_censored_exit"
-baseline = "inventory/current-liquidity score"
-candidate = "bounded loss/exit neighbour estimator"
+environment = "interactive_synthetic_with_exit_reference"
+baseline = "fitted quotes without exit admission"
+candidate = "actual-exit neighbour admission with pending bounds"
 falsification = "simple state score dominates matched admission exit ES"
 
 [[study]]
@@ -109,21 +115,21 @@ id = "r03"
 status = "implemented_synthetic"
 environment = "interactive_synthetic"
 baseline = "uniform uncertainty edge penalty"
-candidate = "price/fill-specific interventions"
+candidate = "price/fill/latency/hedge-specific interventions"
 falsification = "scalar rule matches performance at comparable activity"
 
 [[study]]
 id = "r04"
 status = "implemented_synthetic"
-environment = "controlled_censored_recovery"
-baseline = "constant hazard and state trigger"
-candidate = "proportional-hazard recovery estimator"
+environment = "interactive_synthetic_with_recovery_reference"
+baseline = "fixed 20ms quote cooldown"
+candidate = "censored interval hazard quote resumption"
 falsification = "calibration or matched false recovery does not improve"
 
 [[study]]
 id = "r05"
 status = "implemented_synthetic"
-environment = "finite_state_control"
+environment = "interactive_synthetic_with_finite_state_reference"
 baseline = "static capacity buffer"
-candidate = "dynamic capacity Bellman policy"
+candidate = "receding finite-state capacity policy with real executions"
 falsification = "static buffer matches risk-adjusted utility"

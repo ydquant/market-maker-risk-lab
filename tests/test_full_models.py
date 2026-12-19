@@ -140,7 +140,7 @@ def test_joint_quote_value_against_four_fill_outcomes():
     state.update(Snapshot("A", 0, ((99, 20),), ((101, 20),)), 0)
     state.variance_rate = 16
     quoter = OptimalQuoter(risk_aversion=0.1, max_distance=2)
-    q, horizon = 2, quoter.horizon
+    q, horizon = 2, quoter.inventory_horizon
     result = quoter.choose(state, 0, q, 12, 2, 0.1, 0)
     gamma = 0.1 * (1 + q / 12)
     values = []

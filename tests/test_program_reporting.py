@@ -18,7 +18,7 @@ from mmrl.training import calibrate, validate_forecasts
 
 @pytest.fixture(scope="module")
 def programme():
-    return run_program(150, 2, 2)
+    return run_program(150, 2, 2, test_seed_start=50000)
 
 
 def test_complete_programme_preserves_folds_and_every_study(programme):
@@ -43,7 +43,7 @@ def test_complete_programme_preserves_folds_and_every_study(programme):
                 assert r["net_pnl_cents"] == (
                     r["holding_pnl_cents"] + r["execution_edge_cents"] - r["fees_cents"]
                 )
-    assert programme["provenance"]["version"] == "0.2.0"
+    assert programme["provenance"]["version"] == "0.3.0"
     assert len(programme["provenance"]["package_source_sha256"]) == 64
     json.dumps(programme, allow_nan=False)
 
@@ -190,7 +190,7 @@ def test_cli_configuration_research_and_fitted_run(tmp_path, capsys, monkeypatch
     config = tmp_path / "config.json"
     config.write_text(json.dumps({"seed": 1000, "steps": 60, "symbols": ["A", "B"]}))
     calibration = calibrate((10, 11), 150)
-    monkeypatch.setattr(cli, "calibrate", lambda: calibration)
+    monkeypatch.setattr(cli, "calibrate", lambda **kwargs: calibration)
     main(["run", "--config", str(config), "--output", str(tmp_path / "run"), "--fit"])
     assert "net_pnl_cents" in capsys.readouterr().out
     main(["dashboard", "--run", str(tmp_path / "run"), "--output", str(tmp_path / "run.html")])
@@ -198,10 +198,10 @@ def test_cli_configuration_research_and_fitted_run(tmp_path, capsys, monkeypatch
     main(["demo", "--steps", "30", "--plot", "--output", str(tmp_path / "plot")])
     assert (tmp_path / "plot/equity.png").exists()
     # The complete real runner is tested above; this check isolates CLI serialisation.
-    monkeypatch.setattr(cli, "run_program", lambda *args: programme)
+    monkeypatch.setattr(cli, "run_program", lambda *args, **kwargs: programme)
     target = tmp_path / "suite.json"
     main(["research", "--output", str(target)])
-    assert json.loads(target.read_text())["version"] == "0.2.0"
+    assert json.loads(target.read_text())["version"] == "0.3.0"
     for args in [
         ["research", "--output", str(target)],
         ["run", "--config", str(tmp_path / "absent"), "--output", str(tmp_path / "x")],
@@ -225,3 +225,125 @@ def test_saved_configs_are_executable():
             settings["symbols"] = tuple(settings["symbols"])
         result = Simulation(replace(Config(**settings), steps=100)).run()
         assert result.metrics["peak_inventory"] <= result.config.inventory_limit
+
+
+def test_parallel_cohort_pooling_recomputes_episode_statistics(programme):
+    import copy
+    import importlib.util
+
+    from mmrl.evaluation import expected_shortfall, paired_interval
+
+    script = Path(__file__).resolve().parents[1] / "scripts/run_full_program.py"
+    spec = importlib.util.spec_from_file_location("full_program", script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    first, second = copy.deepcopy(programme), copy.deepcopy(programme)
+    second["test_seeds"] = [seed + 2 for seed in second["test_seeds"]]
+    for study in second["studies"].values():
+        if "rows" in study:
+            for rows in study["rows"].values():
+                for row in rows:
+                    row["seed"] += 2
+                    row["net_pnl_cents"] -= 10
+    pooled = module.pool_reports([first, second])
+    assert len(pooled["test_seeds"]) == 4
+    study = pooled["studies"]["e02"]
+    a, b = [[r["net_pnl_cents"] for r in study["rows"][role]] for role in ["candidate", "baseline"]]
+    expected, low, high = paired_interval(a, b)
+    assert study["mean_difference_cents"] == expected
+    assert study["paired_95_interval_cents"] == [low, high]
+    assert study["candidate_es_975_cents"] == expected_shortfall(-np.asarray(a))
+    assert len(pooled["interactions"]["inventory_queue"]["per_seed"]) == 4
+    with pytest.raises(ValueError, match="overlap"):
+        module.pool_reports([first, first])
+    second["training_seeds"] = [99]
+    with pytest.raises(ValueError, match="mismatch"):
+        module.pool_reports([first, second])
+
+
+@pytest.mark.parametrize("study", ["r01", "r03", "r04", "r05"])
+def test_integrated_controls_replay_exactly(programme, tmp_path, study):
+    import sys
+
+    from mmrl.artifacts import write_json
+
+    source = tmp_path / "programme.json.gz"
+    write_json(source, programme)
+    output = tmp_path / study
+    script = Path(__file__).resolve().parents[1] / "scripts/replay_study.py"
+    subprocess.run(
+        [sys.executable, str(script), str(source), "--study", study, "--output", str(output)],
+        check=True,
+    )
+    metrics = json.loads((output / "metrics.json").read_text())
+    assert (
+        metrics["net_pnl_cents"]
+        == programme["studies"][study]["rows"]["candidate"][0]["net_pnl_cents"]
+    )
+
+
+def test_audit_cli_validates_and_writes_complete_result(tmp_path, monkeypatch):
+    from mmrl import cli
+
+    def audit(seeds, steps, progress):
+        progress("checking economic oracle")
+        return {"seeds": list(seeds), "steps": steps}
+
+    monkeypatch.setattr(cli, "run_economic_audit", audit)
+    output = tmp_path / "audit.json"
+    main(["audit", "--seeds", "2", "--steps", "100", "--output", str(output)])
+    assert json.loads(output.read_text()) == {"seeds": [60000, 60001], "steps": 100}
+    for args in [["--seeds", "1"], ["--seeds", "257"], ["--output", str(output)]]:
+        with pytest.raises(SystemExit):
+            main(["audit", *args])
+
+
+def test_research_dashboard_controls_and_safe_embedding(programme, tmp_path):
+    import sys
+    from shutil import which
+
+    from mmrl.artifacts import write_json
+
+    source = tmp_path / "study.json.gz"
+    write_json(source, programme)
+    output = tmp_path / "research.html"
+    script = Path(__file__).resolve().parents[1] / "scripts/research_dashboard.py"
+    command = [sys.executable, str(script), str(source), "--output", str(output)]
+    subprocess.run(command, check=True)
+    page = output.read_text()
+    assert "__PAYLOAD__" not in page and "<script src=" not in page
+    assert "P03: same final hedge" in page
+    assert subprocess.run(command, capture_output=True).returncode != 0
+    if not which("node"):
+        return
+    javascript = page.split("<script>")[1].split("</script>")[0]
+    harness = r"""
+const assert = require('node:assert/strict');
+const elements = new Map();
+function element() {
+  return {value:'',textContent:'',children:[],width:1100,height:280,hidden:false,
+    append(child){this.children.push(child);
+      if(this === document.getElementById('study') && !this.value)this.value=child.value;},
+    replaceChildren(){this.children=[];},
+    getContext(){return {clearRect(){},beginPath(){},moveTo(){},lineTo(){},stroke(){},
+      fillText(){},arc(){},fill(){}};}
+  };
+}
+const document={getElementById(id){if(!elements.has(id))elements.set(id,element());
+  return elements.get(id);},createElement(){return element();}};
+"""
+    assertions = r"""
+assert.equal($('navigation').children.length, 6);
+assert.equal($('study').children.length, 15);
+assert.equal($('rows').children.length, data.studies.e01.rows.baseline.length + 1);
+$('study').value = 'r05'; $('study').onchange();
+assert.equal($('rows').children[1].children[1].textContent,
+  fmt(data.studies.r05.rows.baseline[0].net_pnl_cents));
+$('navigation').children[3].onclick();
+assert.equal($('forecasts').hidden, false); assert.equal($('overview').hidden, true);
+assert.equal($('sharedHedge').children.length, 3);
+assert.equal($('regimeTable').children.length, 5);
+"""
+    node_script = tmp_path / "research.js"
+    node_script.write_text(harness + javascript + assertions)
+    subprocess.run(["node", str(node_script)], check=True)

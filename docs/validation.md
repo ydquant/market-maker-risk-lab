@@ -1,5 +1,12 @@
 # Validation
 
+The v0.3 release check on Python 3.12.16 passed **226 tests** with **96.84%
+branch-inclusive coverage** (2,626/2,681 statements and 904/964 branch exits).
+Strict typing, lint, formatting, documentation links, a fresh-namespace notebook,
+wheel/source builds and installed-wheel frozen replay also passed. GitHub CI runs
+the same release checks on Python 3.12 and 3.13; its linked badge reports the current
+remote result. These are engineering checks, not evidence of real-market returns.
+
 Run `uv run pytest --cov=mmrl --cov-report=term-missing`. The 95% gate includes
 branches and never substitutes for mathematical or economic validation.
 
@@ -13,12 +20,14 @@ branches and never substitutes for mathematical or economic validation.
 | AS/HJB | Analytical limits, one-step independent action enumeration, time-grid refinement and optional withdrawal |
 | Fitted models | Known linear signal recovery, cutoffs, training-only scaling, label/schema rejection and prediction-preserving serialization |
 | Quoting | Independent four-outcome Bernoulli expected-value enumeration, sizes and hard limits |
-| Queue value | Explicit Poisson probability sum versus gamma identity; bounded consumption |
+| Queue value | Explicit Poisson first/second moments, clock decay and quadratic inventory increments |
 | Hedging | Zero-cost minimum-variance target and costly no-trade case |
 | Portfolio | Factor-box corner enumeration, binding shared budgets, weighted scenario ES and no-feasible-action errors |
 | Recovery | Known exponential-hazard calibration, censoring and monotone horizon probabilities |
 | Capacity DP | Independent Monte Carlo policy value versus Bellman initial value; zero capacity and state feasibility |
 | Generators | PSD correlation, alternative families, marginal-preserving stress shift and end-to-end reconciliation |
+| Economic baseline | Exact lazy random-walk distribution, pathwise spread/exit identity, expected gain/adverse/fee loss and per-seed Shapley sum |
+| Integrated research | Real exit admissions with pending risk, one-unit recovery resumption, separate broker/observed capacity and frozen-control replay |
 | Programme | Actual complete runner, every study ID, disjoint cohorts, paired seed retention and finite serialisable output |
 | Artifacts/replay | Checksums/units, overwrite refusal, safe embedded JSON, offline script syntax where Node is available |
 
@@ -41,12 +50,54 @@ market facts.
 
 The report includes a development activity frontier. Comparisons without a nearby
 participation match remain marked unmatched. There is no adjusted hypothesis test,
-claimed causal decomposition of E01, empirical Sharpe, certified novelty or live
+universal causal decomposition, empirical Sharpe, certified novelty or live
 risk guarantee. ES from one-second episodes is a diagnostic of this generator,
-not a daily tail-risk forecast. R01/R04 are controlled estimator studies and R05
-uses utility units. Reporting these boundaries is part of reproducibility.
+not a daily tail-risk forecast. R01/R04/R05 now have executable trading rows and separate controlled references.
+The DP reference uses utility units; its asynchronous deployment reports actual
+account cents. Reporting these boundaries is part of reproducibility.
 
 Regression tests should show the shortest revealing event sequence with explicit
 expected units and money. Keep losing seeds. Do not remove assertions, suppress
 uncovered branches or write tests that just repeat a stored implementation value
 to manufacture a coverage score.
+
+## Frozen rerun
+
+v0.3 evaluates 100 public seeds per trading policy, 32 paired economic-audit seeds,
+all 32 friction cells, structural ablations and three 1000-seed analytical-oracle
+cohorts. Selected control interactions and every regime retain complete rows.
+All seven legacy pilot definitions also run on the new engine, separately labelled
+as current-engine checks. Parallel execution pools episode rows and recomputes
+statistics; it does not average shard intervals. Source fingerprints are checked
+at start/end to catch edits during a run. Replaying a saved row restores every
+forecast/control without training and checks every metric before writing output.
+
+Synthetic baseline profit is a necessary sanity check under favourable assumptions,
+not a unit-test mandate that every strategy or stressed market must make money.
+The ordinary baseline's direction is checked on a development cohort; the final
+cohort is retained regardless of outcome. Negative returns and incomplete exits
+remain in all reports. Future tuning requires a newly declared cohort.
+
+The [release matrix](../studies/v03_validation_matrix.json.gz) additionally runs all
+17 public nominal policies across four market families and cash/futures accounting
+(136 cases). An independent signed-trade equity oracle, fill-by-fill inventory bound
+and causal timestamp checks apply to every path. These 100-step smoke cases are
+compatibility checks, not a performance cohort. Reproduce with
+`uv run python scripts/validate_smoke_matrix.py --output artifacts/matrix.json.gz`.
+
+A wheel installed into a separate environment outside the source tree restored all
+four fitted forecast families, reproduced every saved futures metric and generated
+its replay using the packaged HTML template. The standard lockfile installation
+also completed successfully. These checks complement editable-source tests.
+
+Audit sharding is checked against an independent known additive value function with
+an explicit pair interaction. Pooling preserves all episode rows, exact Shapley
+contributions and the unreplicated analytical-oracle cohort, and recomputes intervals
+from the complete cohort. Overlaps, configuration mismatch and broken attribution
+are rejected. Capacity-policy unit recommendations have direct execution regressions;
+they do not inherit the unrelated heuristic hedge deadband.
+
+The [numerical diagnostic](../studies/v03_numerical_consistency.md) compares actual
+quote decisions and complete metrics under repeated, scalar and reversed-batch
+inference using frozen weights. Its bounded result is separate from the broader
+proposed numerical/hardware protocol in the research-frontier map.

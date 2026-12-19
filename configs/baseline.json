@@ -1,0 +1,15 @@
+{
+  "seed": 42,
+  "steps": 1000,
+  "policy": "baseline",
+  "order_size": 1,
+  "quote_distance": 1,
+  "market_family": "clustered",
+  "volatility": 0.15,
+  "informed_fraction": 0.3,
+  "variable_latency": true,
+  "background_takes": false,
+  "reference_feed": true,
+  "external_valuation": true,
+  "atomic_refresh": true
+}

@@ -6,14 +6,18 @@ How much market-maker risk can we remove, and what does that protection cost in
 profit and liquidity supplied?
 
 A personal quantitative research project by Youp Duvekot. It combines an auditable
-FIFO exchange, fitted quoting models, shared portfolio risk and fifteen reproducible
-synthetic studies. It is independent of the community strategy project.
+FIFO exchange, fitted quoting models, shared portfolio risk and fifteen synthetic
+studies. It is independent of the community strategy project.
 
-**Version 0.2 implements the synthetic research programme:** six market-making
-experiments, four portfolio studies and five exploratory research questions. The
-[completion matrix](docs/status.md) lists the exact implementation and its limits.
-All market data is generated locally. No empirical calibration, live profitability
-or previously unknown discovery is claimed.
+**Version 0.3 starts with economics:** a competitive baseline, an independent
+analytical profit oracle and a complete simulator-friction audit. Six experiments,
+four portfolio studies and five exploratory research ideas run on the same exchange.
+Exit, recovery and future-capacity controls now affect executable orders. All four
+price/fill/latency/hedge forecast families are fitted on separate training episodes.
+
+All market data is generated locally. Synthetic profit establishes functioning
+mechanics under stated assumptions; it does not establish a live trading edge,
+empirical calibration or an invention unknown to market-making firms.
 
 ## Run it
 
@@ -21,37 +25,73 @@ or previously unknown discovery is claimed.
 git clone https://github.com/ydquant/market-maker-risk-lab.git
 cd market-maker-risk-lab
 uv sync --frozen --extra dev --extra plots
-uv run mmrl demo --policy optimal --fit --market jump --seed 1000 --output artifacts/demo --plot
+uv run mmrl demo --seed 42 --output artifacts/demo --plot
 uv run mmrl dashboard --run artifacts/demo --output artifacts/replay.html
+uv run mmrl demo --policy optimal --fit --seed 42 --output artifacts/fitted
 uv run mmrl research --output artifacts/research.json
 ```
 
-Open `artifacts/replay.html` locally to inspect P&L, inventory, delivered books and
-fills with the replay slider. It needs no server or external scripts. Python 3.12+
-is required; no exchange account, API key or market-data subscription is needed.
-See the [quick start](docs/quickstart.md) for configurations and direct Python use.
+Python 3.12+ is required. No exchange account, API key or market-data subscription
+is needed. The offline replay shows equity, inventory, delivered books and fills.
+The [quick start](docs/quickstart.md) covers saved configurations, Python APIs,
+full-cohort runs and exact replay from frozen models. A restartable
+[walkthrough notebook](notebooks/Research_Walkthrough.ipynb) explains the economics,
+loss attribution, controls and portfolio evidence.
 
-![Fitted synthetic quoting and inventory](docs/figures/fitted_inventory.svg)
+## Evidence
 
-The fixed seed-1000 showcase loses 318 cents after costs and exits flat. Its
-[configuration and fitted models](studies/showcase.json) are retained. The demo
-uses eight probe training episodes; the full study report uses sixteen.
+The [economic audit](studies/v03_audit.md) checks a market with known expected
+profit and loss, then evaluates all 32 combinations of informed flow, transport,
+fees, aggressive competition and terminal liquidation. Structural ablations expose
+quote competitiveness, own-book marks, fragmented snapshots and volatility assumptions.
+
+In the 32-seed structural audit, competitive quotes earn **33.91 cents per episode**
+(95% interval 31.56–36.06), with every exit completed. The legacy-assumption
+combination loses 30.84 cents on average; higher-volatility losses remain in the
+report. These are one-second synthetic episodes with a one-cent tick value and
+assumed fees, not observed exchange returns.
+
+![Simulator economics audit](docs/figures/v03_audit.svg)
+
+The [full research report](studies/v03_results.md) retains 100 evaluation seeds per
+trading policy, selected control interactions, quiet/ordinary/jump/thin regimes,
+forecast diagnostics and participation differences. Every losing seed and incomplete
+exit stays in the machine-readable output. Money is in cents, not currency units;
+these short synthetic sessions do not justify daily Sharpe or tail-risk claims.
+[Metric definitions](docs/metrics.md) include the finite terminal-book assumption.
+
+On the 100-seed ordinary cohort, the competitive baseline earns 34.59 cents per
+episode versus 26.84 for the fitted controller. The conditional forecast improves
+that controller by 4.08 cents relative to its forecast-free comparison, but added
+complexity does not consistently improve the baseline. In the carried-exposure
+hedging experiment, crossing costs and fees exceed the reduction in holding losses.
+The jump regime remains loss-making for both baseline and fitted policies.
+
+![Paired model comparisons](docs/figures/v03_study_results.svg)
+
+![All evaluation episodes across four regimes](docs/figures/v03_regimes.svg)
+
+[v0.2](studies/v02_results.md) and the [initial pilot archive](studies/initial_results.md)
+remain unchanged. The earlier losses motivated the audit; old outputs are not
+silently relabelled as evidence for the corrected engine. The
+[current-engine pilot rerun](studies/v03_pilots.md) covers all seven legacy definitions.
 
 ## Models and execution
 
 - FIFO priority, finite depth, partial fills, post-only rejection and self-trade prevention.
-- Delayed feeds, gateway actions and reports; pending cancellations continue to reserve risk.
-- Exact cash and futures variation accounting, contract multipliers and shared margin checks.
+- Delayed feeds, gateway actions and ordered reports; pending cancellations still reserve risk.
+- Exact cash/futures variation, shared margin, funded counterparties and wealth conservation.
+- External reference marks, coherent event snapshots and policy-independent customer streams.
 - Approximate Avellaneda–Stoikov and a finite-grid quadratic-penalty HJB benchmark.
-- Causal fill/markout regressions, session-bootstrap disagreement and finite-action quoting.
-- Volatility-sensitive inventory limits, cancellation-risk allowances and queue-value refreshes.
-- Cost-aware integer hedging, shared factor/capital constraints and scenario allocation.
+- Causal fitted execution forecasts, session-bootstrap disagreement and finite-action quoting.
+- Inventory-aware queue value, clock-decayed volume, integer cost-aware hedges and shared allocation.
+- Executable censored-exit admission, recovery-hazard resumption and replenishing hedge capacity.
 - Clustered volatility, heavy-tailed jumps, thin liquidity and joint delay/depth stress generators.
 
-The [new study report](studies/v02_results.md) retains negative results and all test
-seeds. The [original pilot archive](studies/initial_results.md) is kept separately.
-A smaller exposure or fewer fills alone is not evidence of a better market maker;
-results include participation and development activity comparisons.
+The [completion matrix](docs/status.md) states the implementation and limits of each
+study. Finite-menu optimality depends on supplied forecasts/scenarios; the capacity
+DP is exact only in its reference model. Background accounts have finite resources,
+but their behaviour is exogenous rather than an equilibrium of competing firms.
 
 ## Check it
 
@@ -65,21 +105,13 @@ uv build
 ```
 
 Tests use independent accounting oracles, explicit Poisson sums, factor-box corner
-enumeration, HJB action enumeration, Bellman/Monte Carlo agreement and delayed
-end-to-end sessions. CI tests Python 3.12 and 3.13 with a 95% branch-inclusive
-coverage gate. Coverage measures exercised code, not economic validity.
-
-## Read and extend
+enumeration, HJB action enumeration, Bellman/Monte Carlo agreement and actual delayed
+sessions. CI checks Python 3.12 and 3.13 with a 95% branch-inclusive coverage gate.
+Coverage measures exercised code; mathematical or economic correctness needs more.
 
 [Documentation](docs/index.md) · [Mathematics](docs/mathematics.md) ·
 [Experiments](docs/experiments.md) · [Full blueprint](docs/blueprint.md) ·
-[Contributing](CONTRIBUTING.md)
-
-Background liquidity is exogenous and replenished without agent funding constraints.
-The generators are plausible stress mechanisms, not measured exchange populations.
-Finite-menu optimality depends on the specified forecasts and scenarios. Sessions
-are short and the reported tail statistics are exploratory. The project is a
-research environment, not a live gateway or a validated production trading system.
+[Contributing](CONTRIBUTING.md) · [Research frontier](docs/research_frontier.md)
 
 Released under the [MIT licence](LICENSE). Research sources are credited in the
-blueprint; papers and licensed feeds are not redistributed here.
+blueprint; licensed feeds and papers are not redistributed here.

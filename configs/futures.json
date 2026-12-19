@@ -1,5 +1,5 @@
 {
-  "seed": 1000,
+  "seed": 90000,
   "steps": 1000,
   "policy": "adaptive",
   "accounting": "futures",

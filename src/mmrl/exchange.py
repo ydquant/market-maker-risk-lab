@@ -30,12 +30,14 @@ class Exchange:
             if o.status == Status.LIVE and (side is None or o.side == side)
         ]
 
-    def snapshot(self, symbol: str) -> Snapshot:
+    def snapshot(self, symbol: str, exclude_owner: str | None = None) -> Snapshot:
         levels: dict[Side, dict[int, int]] = {
             Side.BUY: defaultdict(int),
             Side.SELL: defaultdict(int),
         }
         for order in self.live(symbol):
+            if order.owner == exclude_owner:
+                continue
             levels[order.side][order.price] += order.remaining
         return Snapshot(
             symbol,

@@ -43,9 +43,17 @@ class OptimalQuoter:
     adaptive: bool = False
     max_distance: int = 4
     typed_uncertainty: bool = False
+    uniform_uncertainty: bool = False
+    inventory_horizon: float = 0.2
 
     def __post_init__(self) -> None:
-        values = [self.inventory_budget, self.horizon, self.risk_aversion, self.uncertainty_weight]
+        values = [
+            self.inventory_budget,
+            self.horizon,
+            self.risk_aversion,
+            self.uncertainty_weight,
+            self.inventory_horizon,
+        ]
         if (
             not np.isfinite(values).all()
             or min(values) < 0
@@ -82,6 +90,7 @@ class OptimalQuoter:
         )
         aversion = self.risk_aversion * (1 + abs(inventory) / max(limit, 1))
         actions: dict[int, list[tuple[int, int, float, float]]] = {1: [], -1: []}
+        quotes = []
         for side in [1, -1]:
             actions[side].append(
                 (int(np.floor(mid)) if side == 1 else int(np.ceil(mid)), 0, 0.0, 0.0)
@@ -97,33 +106,56 @@ class OptimalQuoter:
                 levels = snap.bids if side == 1 else snap.asks
                 ahead = sum(q for p, q in levels if p == price)
                 x = features.vector(side, side * (mid - price), ahead, now)
-                probability, markout, uncertainty = (
-                    self.forecasts.estimate(x)
-                    if self.forecasts
-                    else (float(np.exp(-0.6 * distance)), 0.0, 0.0)
+                quotes.append((side, distance, price, x))
+        predictions = (
+            self.forecasts.predict_actions(np.stack([quote[3] for quote in quotes]))
+            if self.forecasts is not None and quotes
+            else None
+        )
+        auxiliary = (
+            self.forecasts.auxiliary_errors(np.stack([quote[3] for quote in quotes]))
+            if self.forecasts is not None
+            and quotes
+            and (self.typed_uncertainty or self.uniform_uncertainty)
+            else np.zeros((len(quotes), 2))
+        )
+        for index, (side, distance, price, _) in enumerate(quotes):
+            probability, markout, uncertainty, fill_error = (
+                predictions[index]
+                if predictions is not None
+                else (float(np.exp(-0.6 * distance)), 0.0, 0.0, 0.0)
+            )
+            if self.uniform_uncertainty and self.forecasts is not None:
+                uncertainty += self.forecasts.markout.residual_scale * (
+                    fill_error / max(self.forecasts.fill.residual_scale, 1e-3)
+                    + auxiliary[index].sum()
                 )
-                stale_cost = np.sqrt(variance * cancel_delay) * 0.5 if self.latency_aware else 0.0
-                for quantity in range(1, size + 1):
-                    if self.typed_uncertainty and self.forecasts is not None:
-                        fill_error = self.forecasts.fill_uncertainty(x)
-                        if quantity > max(1, int(size / (1 + 5 * fill_error))):
-                            continue
-                    target = inventory + side * quantity
-                    # Permit reducing an existing exposure above a newly shrunken soft limit.
-                    if abs(target) > limit and abs(target) >= abs(inventory):
-                        continue
-                    edge = side * (mid - price) + markout - fee - stale_cost
-                    risk = (
-                        aversion
-                        * variance
-                        * self.horizon
-                        * ((risk_position + side * quantity) ** 2 - risk_position**2)
-                        / 2
-                    )
-                    value = probability * (
-                        quantity * (edge - self.uncertainty_weight * uncertainty) - risk
-                    )
-                    actions[side].append((price, quantity, float(value), probability))
+            stale_cost = np.sqrt(variance * cancel_delay) * 0.5 if self.latency_aware else 0.0
+            for quantity in range(1, size + 1):
+                if self.typed_uncertainty and quantity > max(1, int(size / (1 + 5 * fill_error))):
+                    continue
+                target = inventory + side * quantity
+                hedge_limit = max(1, int(hard_limit / (1 + auxiliary[index, 1])))
+                if (
+                    self.typed_uncertainty
+                    and abs(target) > hedge_limit
+                    and abs(target) >= abs(inventory)
+                ):
+                    continue
+                if abs(target) > limit and abs(target) >= abs(inventory):
+                    continue
+                edge = side * (mid - price) + markout - fee - stale_cost
+                risk = (
+                    aversion
+                    * variance
+                    * self.inventory_horizon
+                    * ((risk_position + side * quantity) ** 2 - risk_position**2)
+                    / 2
+                )
+                value = probability * (
+                    quantity * (edge - self.uncertainty_weight * uncertainty) - risk
+                )
+                actions[side].append((price, quantity, float(value), float(probability)))
         best: QuoteDecision | None = None
         for bid, buy_size, buy_value, buy_probability in actions[1]:
             for ask, sell_size, sell_value, sell_probability in actions[-1]:
@@ -133,7 +165,7 @@ class OptimalQuoter:
                 cross = (
                     aversion
                     * variance
-                    * self.horizon
+                    * self.inventory_horizon
                     * (buy_probability * sell_probability * buy_size * sell_size)
                 )
                 value = buy_value + sell_value + cross
@@ -143,6 +175,13 @@ class OptimalQuoter:
         if best is None:
             raise AssertionError("The no-quote action must always be available.")
         return best
+
+    def quote_lifetime(self, features: CausalFeatures, now: int) -> float:
+        if not self.typed_uncertainty or self.forecasts is None:
+            return float("inf")
+        x = features.vector(1, 1, 0, now)
+        error = float(self.forecasts.auxiliary_errors(x)[0, 0])
+        return self.horizon / (1 + error)
 
 
 def keep_order_value(
@@ -190,3 +229,14 @@ def choose_hedge(
         )
 
     return min(candidates, key=lambda u: (objective(u), abs(u)))
+
+
+def queue_risk_cost(
+    ahead: int, size: int, rate: float, horizon: float, inventory: float, side: int, penalty: float
+) -> float:
+    """Quadratic inventory increment under the capped Poisson fill distribution."""
+    first = expected_queue_fill(ahead, size, rate, horizon)
+    second = sum((2 * j - 1) * gammainc(ahead + j, rate * horizon) for j in range(1, size + 1))
+    if side not in [-1, 1] or not np.isfinite(inventory + penalty) or penalty < 0:
+        raise ValueError("Invalid inventory risk parameters.")
+    return float(penalty * (2 * inventory * side * first + second) / 2)

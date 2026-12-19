@@ -23,7 +23,7 @@ def test_documentation_links_resolve():
     subprocess.run([sys.executable, "scripts/check_docs.py"], cwd=root, check=True)
 
 
-def test_v02_registry_covers_six_experiments_portfolio_and_research():
+def test_registry_covers_six_experiments_portfolio_and_research():
     root = Path(__file__).resolve().parents[1]
     registry = tomllib.loads((root / "studies/program_protocols.toml").read_text())
     expected = {

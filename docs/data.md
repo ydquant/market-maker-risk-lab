@@ -16,7 +16,7 @@ random lifetimes and aggressive orders consume finite visible depth.
 
 These mechanisms produce harder tests than guaranteed price-touch fills, but their
 parameters have not been estimated from a venue. They omit strategic competitor
-capital, real order-entry throttles, hidden liquidity, auctions and actual queue
+learning, real order-entry throttles, hidden liquidity, auctions and actual queue
 cancellation rank. Correlation is a generator parameter, not a historical estimate.
 For dependence ablation, a circular depth shift preserves empirical marginals and
 circular persistence; it does not prove statistical independence from delay.
@@ -27,13 +27,16 @@ Probe policies randomise quote distances and use unit size. Each stored row free
 features at submission: imbalance, spread, side, distance, visible ahead volume,
 observed volatility and age. Fill labels include unfilled/rejected orders once the
 full horizon matures. Conditional signed-markout labels use the first eligible fill
-and a later as-of midpoint. Missing future horizons are excluded, never assigned zero.
+and a later as-of midpoint, referenced to the frozen submission-time observed
+midpoint. The target includes price movement while waiting and after filling. Fill
+eligibility is 20 ms from submission; its target mark is 20 ms after the first fill.
+Missing future horizons are excluded, never assigned zero.
 
 Label availability is checked against an explicit training cutoff. Sessions are
-separated by a gap; probe calibration currently uses fixed report delays. Training
+separated by a gap; probe calibration uses variable transport and ordered reliable own reports. Training
 and test seeds are disjoint. Standardisation is fitted on training rows only;
 bootstrap ensembles resample complete training sessions. Forecast validation uses
-separate jump-family episodes and reports Brier score, reliability bins and markout MAE.
+separate jump-family episodes and reports Brier score, reliability bins and markout, latency and conditional hedge-cost MAE.
 
 A fill label means **filled before the horizon/cancellation under the probe policy**.
 It is not a policy-independent intensity estimate. Different quoting/cancellation
@@ -54,3 +57,42 @@ fill orders: use tradable contracts, definitions, sessions and explicit roll rul
 Keep licensed data outside Git and commit lawful fixtures/manifests. Provider receive
 time is not measured gateway latency. A future empirical study needs a new, declared
 evaluation period; these public synthetic seeds are already inspected.
+
+## Economic and observation assumptions in v0.3
+
+The competitive baseline has a one-tick half-spread at unit size around the delayed
+external midpoint minus 0.15 ticks per inventory unit. Integer prices round outward. The background supplier is post-only by default; `background_takes` explicitly
+tests aggressive stale-quote consumption. `informed_fraction` mixes independent
+customer signs with signs related to hidden fair-value displacement. Customer
+opportunities are drawn even without a tradable book, so policy changes do not
+shift the exogenous random stream. Fair values are bounded to [100, 1000000] ticks.
+
+Background refreshes form coherent market-event snapshots. Features use a delayed
+reference book excluding our own orders; this assumes venue/order-ID information
+sufficient to remove our visible contribution. Execution uses the full book.
+P&L uses the external book midpoint, retaining its last valid mark if one-sided.
+Own quotes cannot manufacture mark-to-market gains. Ablations disable each convention.
+
+Each external participant has finite starting cash/collateral, an inventory limit
+and reservations. The same matching event posts both sides and conserves combined
+marked wealth after our fees. Exogenous liquidity supply is still a stylised rule,
+not an equilibrium of profit-maximising competing firms. Initial carried positions
+have balanced synthetic counterparties; no position is silently donated to the ledger.
+
+Latency targets are log(1 + observed order/report round trip in milliseconds).
+Hedge targets are conditional filled crossing cost per unit, including fees;
+unfilled orders are not labelled as zero-cost hedges. Whole training sessions are
+bootstrapped for all four heads. Label availability conservatively waits until each
+session drains. Training returns use non-overlapping 100 ms marks for covariance
+(or a shorter declared horizon in smoke tests), scaled to a per-second rate.
+
+Exit models additionally use actual carried-position unwind episodes, alternating
+ordinary and scarce depth. Input states contain only delivered inventory/book,
+volatility, age, cancellation estimate and pending quantity. Actual inventory,
+future fills and stop marks enter labels only. Recovery labels come from causal
+delivered-book shock detection and interval censoring at the trading stop. Neither
+estimator reads the latent stress flag at decision time.
+
+Opening futures positions carry a known synthetic transfer mark of 10000 ticks in
+both actual and observed state. That initial condition is available before the
+first delayed market feed; it does not reveal a future price.

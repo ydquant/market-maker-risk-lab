@@ -12,6 +12,8 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      OPENBLAS_NUM_THREADS: 1
     strategy:
       fail-fast: false
       matrix:
@@ -28,6 +30,7 @@ jobs:
       - run: uv run mypy src/mmrl
       - run: uv run pytest --cov=mmrl --cov-report=term-missing --cov-report=xml
       - run: uv run python scripts/check_docs.py
+      - run: uv run python scripts/verify_notebook.py
       - run: uv build
       - name: Smoke-test the installed command
         run: uv run mmrl demo --steps 100 --output artifacts/ci
