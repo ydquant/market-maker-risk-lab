@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "Please cite the repository version and run configuration when using this work."
+title: "Market Maker Risk Lab"
+authors:
+  - family-names: Duvekot
+    given-names: Youp
+version: 0.1.0
+date-released: 2026-12-19
+url: "https://github.com/ydquant/market-maker-risk-lab"
+license: MIT

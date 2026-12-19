@@ -1,0 +1,117 @@
+version = 1
+environment = "interactive_synthetic"
+final_holdout_used = false
+empirical_calibration = false
+
+[[study]]
+id = "e01"
+status = "pilot"
+question = "Does inventory skew and size adjustment reduce exposure at an acceptable P&L cost?"
+baseline = "fixed quotes"
+candidate = "linear skew and asymmetric sizes"
+primary = "paired mean net P&L difference; exposure and participation reported alongside"
+next = "volatility-adaptive limits and matched risk/activity frontiers"
+
+[[study]]
+id = "e02"
+status = "pilot"
+question = "Does a causal order-book imbalance adjustment improve execution quality?"
+baseline = "inventory skew"
+candidate = "imbalance-adjusted reservation price"
+primary = "paired mean net P&L difference"
+next = "fill-conditioned markout labels, forecast calibration and chronological validation"
+
+[[study]]
+id = "e03"
+status = "pilot"
+question = "What does conservative stale-quote protection cost under delayed observations?"
+baseline = "inventory skew under the same delays"
+candidate = "age/volatility spread allowance"
+primary = "paired mean net P&L difference with quoted notional"
+next = "delay sweeps, cancellation hazards and matched participation"
+
+[[study]]
+id = "e04"
+status = "pilot"
+question = "How does a wider spread behave during a common liquidity/volatility stress?"
+baseline = "inventory skew"
+candidate = "conservative fixed spread allowance"
+primary = "paired mean net P&L difference; exploratory episode ES"
+next = "finite-scenario robust selection and independent stress families"
+
+[[study]]
+id = "e05"
+status = "pilot"
+question = "Does crossing a correlated hedge book reduce risk enough to justify its cost?"
+baseline = "quote A, no hedge; B book available"
+candidate = "quote A and hedge B toward an assumed covariance target"
+primary = "paired mean net P&L difference with exposure and hedge cost"
+next = "estimate ratios causally; add basis, borrowing and margin sensitivity"
+
+[[study]]
+id = "e06"
+status = "pilot"
+question = "What is the effect of preserving queue priority by refreshing less often?"
+baseline = "refresh at every desired price change"
+candidate = "two-tick refresh tolerance"
+primary = "paired mean net P&L difference with message count"
+next = "explicit queue-value estimation and alternative queue assumptions"
+
+[[study]]
+id = "portfolio"
+status = "pilot"
+question = "Does correlation-aware quoting change risk in a genuinely shared account?"
+baseline = "independent inventory skews sharing the same capital and exchange"
+candidate = "cross-inventory skew under the assumed correlation"
+primary = "paired mean net P&L difference with common capital and exposure"
+next = "factor limits, scenario budgets, margin and constrained hedging"
+
+[[study]]
+id = "r01"
+status = "proposed"
+question = "Does modelling exit-time and exit-loss distributions improve inventory admission?"
+baseline = "volatility and current-liquidity limits"
+candidate = "calibrated escape-time admission rule"
+primary = "exit-loss ES at matched quoting activity"
+falsification = "a simple liquidity-scaled limit performs as well, or exit probabilities miscalibrate"
+next = "define an executable exit policy, fit censored targets and check closest prior work"
+
+[[study]]
+id = "r02"
+status = "proposed"
+question = "Does dependence between delay and liquidity loss reveal additional control failures?"
+baseline = "independently coupled shocks with identical marginals"
+candidate = "joint stress and dependence-aware control"
+primary = "tail loss and incomplete exits under unseen joint shocks"
+falsification = "benefits disappear with another plausible stress generator"
+next = "connect the tested joint-stress generator to event-level delay and depth mechanisms"
+
+[[study]]
+id = "r03"
+status = "proposed"
+question = "Should different forecast disagreements trigger different quoting interventions?"
+baseline = "one uncertainty score and uniform spread widening"
+candidate = "separate price, fill, latency and hedge responses"
+primary = "execution value and ES at matched participation"
+falsification = "typed scores fail to predict distinct errors or a scalar rule matches performance"
+next = "fit independent ensembles, calibrate error scores and control shared bias"
+
+[[study]]
+id = "r04"
+status = "proposed"
+question = "Can a recovery-time distribution improve post-shock quoting?"
+baseline = "current-depth, replenishment and fixed-cooldown rules"
+candidate = "recovery-aware quote schedule"
+primary = "post-shock net P&L and adverse markout at matched activity"
+falsification = "a current-state threshold dominates the estimated recovery policy"
+next = "define causal shock episodes, censoring and repeated-shock treatment"
+
+[[study]]
+id = "r05"
+status = "proposed"
+question = "When is preserving future hedge capacity worth declining an attractive fill?"
+baseline = "capacity limit and static capital buffer"
+candidate = "intertemporal capacity shadow price"
+primary = "hedge-failure losses and ES at equal starting capital"
+falsification = "a static buffer performs as well or the result requires future flow information"
+next = "solve a small finite-state control problem before fitting a larger model"
