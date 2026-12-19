@@ -105,3 +105,25 @@ def test_futures_rejects_invalid_size_and_price():
     for size, price in [(0, 100), (1.1, 100), (1, 0)]:
         with pytest.raises(ValueError):
             ledger.trade(size, price)
+
+
+@given(
+    st.lists(
+        st.tuples(
+            st.integers(-10, 10).filter(lambda q: q != 0), st.integers(100, 200), st.integers(-2, 5)
+        ),
+        min_size=1,
+        max_size=30,
+    )
+)
+def test_futures_value_matches_signed_trade_oracle(trades):
+    ledger = FuturesLedger(Fraction(100_000), 7)
+    mark = 137
+    expected = 100_000
+    for i, (quantity, price, fee) in enumerate(trades):
+        ledger.trade(quantity, price, fee)
+        expected += quantity * (mark - price) * 7 - fee
+        assert ledger.equity(mark) == expected
+        if i % 3 == 0:
+            ledger.settle(mark)
+            assert ledger.equity(mark) == expected

@@ -11,7 +11,8 @@ from mmrl.simulation import STEP_NS, Config, Simulation
 
 
 @pytest.mark.parametrize(
-    "policy", ["fixed", "inventory", "as", "adverse", "latency", "robust", "queue"]
+    "policy",
+    ["none", "fixed", "linear", "inventory", "as", "adverse", "latency", "robust", "queue"],
 )
 def test_policies_reconcile_and_respect_inventory(policy):
     simulation = Simulation(Config(steps=150, policy=policy))
@@ -103,6 +104,14 @@ def test_strategy_does_not_read_undelivered_book():
     assert simulation.desired("A") is None
     simulation.decision()
     assert not simulation.local_orders
+
+
+def test_cash_only_baseline_has_no_execution_risk():
+    result = Simulation(Config(steps=100, policy="none")).run()
+    assert result.metrics["net_pnl_cents"] == 0
+    assert result.metrics["fills"] == 0
+    assert result.metrics["messages"] == 0
+    assert result.metrics["maximum_drawdown_cents"] == 0
 
 
 def test_end_of_run_with_pending_new_order():

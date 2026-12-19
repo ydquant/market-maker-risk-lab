@@ -15,7 +15,17 @@ def main(argv: list[str] | None = None) -> None:
     demo = commands.add_parser("demo", help="Run a small synthetic exchange session")
     demo.add_argument(
         "--policy",
-        choices=["fixed", "inventory", "as", "adverse", "latency", "robust", "queue"],
+        choices=[
+            "none",
+            "fixed",
+            "linear",
+            "inventory",
+            "as",
+            "adverse",
+            "latency",
+            "robust",
+            "queue",
+        ],
         default="inventory",
     )
     demo.add_argument("--seed", type=int, default=42)

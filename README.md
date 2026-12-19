@@ -39,7 +39,7 @@ See the [quick start](docs/quickstart.md) for pip installation and direct Python
 - FIFO matching, partial fills, post-only rejection and self-trade prevention.
 - Separate exchange and delayed strategy state; new and pending-cancel orders reserve risk.
 - Exact cash accounting, a standalone futures ledger, and P&L attribution checked on every run.
-- Fixed and inventory-based quotes, approximate Avellaneda-Stoikov, and an independently tested HJB reference.
+- Cash-only, fixed and inventory-based quotes, approximate Avellaneda-Stoikov, and an independently tested HJB reference.
 - Inventory, order-book signal, latency, conservative stress, hedging and queue-preserving refresh pilots.
 - Shared two-instrument execution, cash and gross limits, plus a basic correlation-aware controller.
 - Seeded runs with manifests, event logs, checksums, participation metrics and optional plots.

@@ -70,7 +70,17 @@ class Config:
             ]
         ):
             raise ValueError("Seeds and delays must be nonnegative integers.")
-        if self.policy not in {"fixed", "inventory", "as", "adverse", "latency", "robust", "queue"}:
+        if self.policy not in {
+            "none",
+            "fixed",
+            "linear",
+            "inventory",
+            "as",
+            "adverse",
+            "latency",
+            "robust",
+            "queue",
+        }:
             raise ValueError("Unknown quoting policy.")
         if not self.symbols or len(set(self.symbols)) != len(self.symbols) or len(self.symbols) > 2:
             raise ValueError("Choose one or two distinct instrument names.")
@@ -338,6 +348,8 @@ class Simulation:
             )
 
     def desired(self, symbol: str) -> tuple[int, int, int, int] | None:
+        if self.config.policy == "none":
+            return None
         snap = self.observed.get(symbol)
         if snap is None or snap.mid is None:
             return None

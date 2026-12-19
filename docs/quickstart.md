@@ -25,6 +25,10 @@ Try the analytical quoting benchmark:
 uv run mmrl demo --policy as --seed 42 --output artifacts/as42
 ```
 
+Use `--policy none` for the cash-only baseline or `--policy linear` for fixed sizes
+with inventory skew. The cash-only baseline matters when a protective controller
+looks safer simply because it stops receiving fills.
+
 Compare two policies on paired synthetic sessions:
 
 ```bash
