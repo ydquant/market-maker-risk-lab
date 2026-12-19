@@ -21,3 +21,17 @@ def test_protocol_registry_matches_runnable_studies():
 def test_documentation_links_resolve():
     root = Path(__file__).resolve().parents[1]
     subprocess.run([sys.executable, "scripts/check_docs.py"], cwd=root, check=True)
+
+
+def test_v02_registry_covers_six_experiments_portfolio_and_research():
+    root = Path(__file__).resolve().parents[1]
+    registry = tomllib.loads((root / "studies/program_protocols.toml").read_text())
+    expected = {
+        *(f"e{i:02}" for i in range(1, 7)),
+        *(f"p{i:02}" for i in range(1, 5)),
+        *(f"r{i:02}" for i in range(1, 6)),
+    }
+    assert {s["id"] for s in registry["study"]} == expected
+    assert all(s["falsification"] for s in registry["study"])
+    assert all(s["status"] == "implemented_synthetic" for s in registry["study"])
+    assert registry["empirical_calibration"] is False

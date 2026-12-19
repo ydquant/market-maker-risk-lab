@@ -1,40 +1,62 @@
 # How a run works
 
 The exchange sees the true book. The strategy receives immutable snapshots after
-the configured feed delay. New orders and cancellations arrive at the exchange
-after their own delays; fill and order reports reach the strategy later.
+feed delay. New orders and cancellations arrive after separate transport delays;
+fill and order reports reach the strategy later. All strategies share the same
+FIFO book and cannot each claim the full size of an aggressive trade.
 
 The scheduler orders events by nanosecond time, priority and insertion sequence.
-At a tied time, exchange actions run before feed deliveries, then own-order reports,
-then decisions. Within a priority, insertion order is stable. This is one explicit
-tie convention, not a claim about a real exchange's unknowable event order.
+At a tie, exchange actions run before feeds, own reports, then decisions. Own
+reports are delivered in exchange order even with jitter. Feed snapshots can arrive
+out of order; causal features discard older exchange timestamps. No feature reads
+an undelivered snapshot, fill or hidden generator state.
 
-`CashLedger` is used twice: the exchange posts fills immediately, and the strategy
-posts the same fills when their reports arrive. `RiskBook` reserves outstanding
-quantity and cash against the strategy's ledger. Cancellation intent does not
-release these reservations. The two ledgers must agree after reports drain.
+Exchange and observed accounts post the same fills at different times. Both cash
+and futures variation accounts are supported. Outstanding new and cancel orders
+reserve risk until reports reconcile them. Portfolio factor bounds include every
+corner of the pending-fill box. Synthetic futures margin uses worst outstanding
+per-instrument position; maintenance checks use delivered equity and initiate
+delayed cancellation/exits instead of inventing an instant liquidation.
 
-The FIFO exchange emits both sides of each match. Each participant has its own
-execution ID; only fills owned by `mm` reach our account. A market order consumes
-finite size across levels. Two strategies cannot each claim the full aggressive
-trade volume. Self-trades cancel the incoming remainder.
+The simulation refreshes its own quotes against delivered books. Fitted controls
+receive frozen features and models. The queue controller starts with visible ahead
+volume and reduces it from delivered same-price trade prints; hidden actual FIFO
+rank is unavailable. New quote cancellation loses priority. Price, size and withdrawal
+are finite actions; the HJB uses a separate unit-fill numerical grid.
 
-At the end, quoting stops, outstanding arrivals and cancellations resolve, and
-the strategy sends IOC exits from its delivered inventory and book. These exits
-pay taker fees and have transport delay. Missing liquidity leaves an explicit
-residual. A one-sided final book retains its last valid midpoint with a stale-mark
-flag, rather than inventing an executable valuation.
+Multi-instrument policies share cash, fills, gross and factor reservations. The
+coordinator chooses sizes every 50 ms from a finite scenario menu. Its reference
+scenario model uses a common shock grid; it is deliberately small and conservative,
+not an inferred joint market distribution. General callers can supply their own
+scenario probabilities and factor matrix to `allocate_actions`.
 
-The two-instrument simulation shares the same scheduler, cash account, order
-reservations and gross limit. Coordinated skew uses the assumed correlation to
-discourage common exposure. This is an initial controller, not the full scenario
-allocator in the blueprint.
+At the end, quoting stops, outstanding messages resolve and IOC exits cross the
+delivered book after transport delay. Finite liquidity can leave residual inventory.
+A one-sided book retains its last valid midpoint with a stale-mark flag. Exact
+holding P&L + execution edge − fees must equal the final account change, and the
+strategy account must reconcile with the exchange account after reports drain.
 
-Background liquidity refreshes around a latent random reference value every ten
-world steps. Consumers favour the side suggested by a noisy price discrepancy.
-Their funding is exogenous. The public demo deliberately makes that limitation
-visible in its manifest rather than presenting a calibrated market population.
+Background liquidity refreshes at random geometric lifetimes in the expanded
+families, around latent correlated prices. The simple legacy generator refreshes
+every ten steps. Persistent volatility, flow, depth and delay factors create stress.
+Background agents have exogenous funding; their profitability, strategic learning
+and equilibrium competition are not simulated.
 
-The package is kept as a small set of modules for now. Split a module into a
-subpackage when a second real implementation makes that boundary useful; empty
-folders and layers would make this first version harder to read.
+## Module map
+
+| Module | Responsibility |
+|---|---|
+| `core`, `exchange` | Typed records, matching and order life cycle |
+| `accounting`, `risk` | Ledgers, observed reservations, factor/margin constraints |
+| `markets`, `simulation` | Synthetic world and causal event scheduling |
+| `models`, `control` | Analytical benchmarks and finite-action decisions |
+| `forecasting`, `training` | Causal features, fitting, labels, serialised models |
+| `portfolio` | Covariance, pending bounds, shared finite allocation and hedge consolidation |
+| `research`, `research_models` | Small primitives, fitted censoring models and capacity DP |
+| `program`, `evaluation` | Registered comparisons, frozen folds and statistical summaries |
+| `artifacts`, `reporting`, `cli` | Reproducible files, offline replay and commands |
+| `experiments` | Archived v0.1 pilot definitions |
+
+The blueprint proposes conceptual layers; the package uses these direct modules
+rather than empty subpackages or a generic strategy framework. Tests mirror the
+domain contracts, with separate whole-programme and reporting checks.

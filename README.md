@@ -5,21 +5,15 @@
 How much market-maker risk can we remove, and what does that protection cost in
 profit and liquidity supplied?
 
-This project starts with a small exchange whose behaviour can be checked directly:
-orders queue, cancellations take time, fills consume finite liquidity, and every
-unit of inventory and money has to reconcile. The aim is to build useful research
-on that foundation rather than rely on optimistic fill assumptions.
+A personal quantitative research project by Youp Duvekot. It combines an auditable
+FIFO exchange, fitted quoting models, shared portfolio risk and fifteen reproducible
+synthetic studies. It is independent of the community strategy project.
 
-**Version 0.1 is a working synthetic foundation.** It includes six pilot experiment
-families and a shared two-instrument account. Historical calibration and the full
-research programme remain in development. [Current status](docs/status.md) lists
-the distinction explicitly.
-
-![Seed-42 synthetic P&L and inventory](docs/figures/synthetic_inventory.svg)
-
-The reference run loses 12 cents after fees. It is included to show the accounting
-and execution path, not to advertise a trading edge. The [initial pilot results](studies/initial_results.md)
-include every evaluated seed and the comparisons that performed worse.
+**Version 0.2 implements the synthetic research programme:** six market-making
+experiments, four portfolio studies and five exploratory research questions. The
+[completion matrix](docs/status.md) lists the exact implementation and its limits.
+All market data is generated locally. No empirical calibration, live profitability
+or previously unknown discovery is claimed.
 
 ## Run it
 
@@ -27,26 +21,37 @@ include every evaluated seed and the comparisons that performed worse.
 git clone https://github.com/ydquant/market-maker-risk-lab.git
 cd market-maker-risk-lab
 uv sync --frozen --extra dev --extra plots
-uv run mmrl demo --seed 42 --output artifacts/seed42 --plot
-uv run mmrl study e01 --seeds 10 --output artifacts/e01.json
+uv run mmrl demo --policy optimal --fit --market jump --seed 1000 --output artifacts/demo --plot
+uv run mmrl dashboard --run artifacts/demo --output artifacts/replay.html
+uv run mmrl research --output artifacts/research.json
 ```
 
-Python 3.12+ is required. No keys, exchange account or paid data are needed.
-See the [quick start](docs/quickstart.md) for pip installation and direct Python use.
+Open `artifacts/replay.html` locally to inspect P&L, inventory, delivered books and
+fills with the replay slider. It needs no server or external scripts. Python 3.12+
+is required; no exchange account, API key or market-data subscription is needed.
+See the [quick start](docs/quickstart.md) for configurations and direct Python use.
 
-## What is here
+![Fitted synthetic quoting and inventory](docs/figures/fitted_inventory.svg)
 
-- FIFO matching, partial fills, post-only rejection and self-trade prevention.
-- Separate exchange and delayed strategy state; new and pending-cancel orders reserve risk.
-- Exact cash accounting, a standalone futures ledger, and P&L attribution checked on every run.
-- Cash-only, fixed and inventory-based quotes, approximate Avellaneda-Stoikov, and an independently tested HJB reference.
-- Inventory, order-book signal, latency, conservative stress, hedging and queue-preserving refresh pilots.
-- Shared two-instrument execution, cash and gross limits, plus a basic correlation-aware controller.
-- Seeded runs with manifests, event logs, checksums, participation metrics and optional plots.
+The fixed seed-1000 showcase loses 318 cents after costs and exits flat. Its
+[configuration and fitted models](studies/showcase.json) are retained. The demo
+uses eight probe training episodes; the full study report uses sixteen.
 
-The [experiment notes](docs/experiments.md) explain where a pilot is still a simple
-heuristic. The five proposed original studies have protocols and tested primitives;
-they do not yet have evidence of novelty or profitable performance.
+## Models and execution
+
+- FIFO priority, finite depth, partial fills, post-only rejection and self-trade prevention.
+- Delayed feeds, gateway actions and reports; pending cancellations continue to reserve risk.
+- Exact cash and futures variation accounting, contract multipliers and shared margin checks.
+- Approximate Avellaneda–Stoikov and a finite-grid quadratic-penalty HJB benchmark.
+- Causal fill/markout regressions, session-bootstrap disagreement and finite-action quoting.
+- Volatility-sensitive inventory limits, cancellation-risk allowances and queue-value refreshes.
+- Cost-aware integer hedging, shared factor/capital constraints and scenario allocation.
+- Clustered volatility, heavy-tailed jumps, thin liquidity and joint delay/depth stress generators.
+
+The [new study report](studies/v02_results.md) retains negative results and all test
+seeds. The [original pilot archive](studies/initial_results.md) is kept separately.
+A smaller exposure or fewer fills alone is not evidence of a better market maker;
+results include participation and development activity comparisons.
 
 ## Check it
 
@@ -55,23 +60,26 @@ uv run ruff check .
 uv run ruff format --check .
 uv run mypy src/mmrl
 uv run pytest --cov=mmrl --cov-report=term-missing
+uv run python scripts/check_docs.py
+uv build
 ```
 
-Tests include hand-worked accounting, conservation properties, order races,
-analytical limits, independent action enumeration and seeded end-to-end sessions.
-The coverage gate includes branches. A green test suite does not establish a
-trading edge; research validation is described separately in the [validation notes](docs/validation.md).
+Tests use independent accounting oracles, explicit Poisson sums, factor-box corner
+enumeration, HJB action enumeration, Bellman/Monte Carlo agreement and delayed
+end-to-end sessions. CI tests Python 3.12 and 3.13 with a 95% branch-inclusive
+coverage gate. Coverage measures exercised code, not economic validity.
 
 ## Read and extend
 
 [Documentation](docs/index.md) · [Mathematics](docs/mathematics.md) ·
-[Full blueprint](docs/blueprint.md) · [Roadmap](docs/roadmap.md) ·
+[Experiments](docs/experiments.md) · [Full blueprint](docs/blueprint.md) ·
 [Contributing](CONTRIBUTING.md)
 
-The synthetic environment uses exogenous replenished liquidity and assumed delays.
-Its short sessions are intended for inspecting mechanisms, not estimating live
-daily risk. All money in machine-readable outputs is in cents. Data licences and
-execution assumptions need another audit before empirical claims or deployment.
+Background liquidity is exogenous and replenished without agent funding constraints.
+The generators are plausible stress mechanisms, not measured exchange populations.
+Finite-menu optimality depends on the specified forecasts and scenarios. Sessions
+are short and the reported tail statistics are exploratory. The project is a
+research environment, not a live gateway or a validated production trading system.
 
-Code is released under the [MIT licence](LICENSE). Research sources are credited in
-the blueprint; their papers and any future licensed feeds are not redistributed here.
+Released under the [MIT licence](LICENSE). Research sources are credited in the
+blueprint; papers and licensed feeds are not redistributed here.

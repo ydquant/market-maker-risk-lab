@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" /><title>
+    Market Maker Risk Lab
+  </title>
+  <style>
+    body {
+      margin: 0;
+      background: #111820;
+      color: #e8edf2;
+      font: 15px system-ui;
+    }
+    main {
+      max-width: 1080px;
+      margin: auto;
+      padding: 32px;
+    }
+    h1 {
+      font-size: 30px;
+      margin: 0;
+    }
+    p {
+      color: #acbac7;
+      line-height: 1.6;
+    }
+    .row {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .card {
+      background: #1b2632;
+      padding: 20px;
+      border-radius: 12px;
+      flex: 1;
+      min-width: 170px;
+    }
+    .number {
+      font-size: 26px;
+      margin-top: 8px;
+    }
+    canvas {
+      width: 100%;
+      height: 230px;
+      background: #1b2632;
+      border-radius: 12px;
+      margin: 12px 0;
+    }
+    input {
+      width: 100%;
+      accent-color: #e5824d;
+    }
+    select,
+    button {
+      background: #263545;
+      color: white;
+      border: 1px solid #536578;
+      padding: 9px;
+      border-radius: 7px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-variant-numeric: tabular-nums;
+    }
+    td,
+    th {
+      text-align: left;
+      padding: 9px;
+      border-bottom: 1px solid #344250;
+    }
+    small {
+      color: #acbac7;
+    }
+    .book {
+      min-width: 260px;
+    }
+  </style>
+  <main>
+    <h1>Market Maker Risk Lab</h1>
+    <p>
+      Synthetic execution replay. Inspect fills, inventory and risk through the
+      session.
+    </p>
+    <div class="row">
+      <div class="card">
+        Net P&amp;L
+        <div class="number" id="pnl"></div>
+      </div>
+      <div class="card">
+        Maximum drawdown
+        <div class="number" id="dd"></div>
+      </div>
+      <div class="card">
+        Filled units
+        <div class="number" id="units"></div>
+      </div>
+      <div class="card">
+        Fees
+        <div class="number" id="fees"></div>
+      </div>
+    </div>
+    <p>
+      <select id="symbol" aria-label="Instrument"></select>
+      <button id="play">Play replay</button> <span id="clock"></span>
+    </p>
+    <input id="time" type="range" min="0" aria-label="Replay time" />
+    <p id="state"></p>
+    <canvas
+      id="equity"
+      width="1000"
+      height="230"
+      aria-label="Net P&L chart"
+    ></canvas>
+    <canvas
+      id="inventory"
+      width="1000"
+      height="230"
+      aria-label="Inventory chart"
+    ></canvas>
+    <div class="row">
+      <section class="card book">
+        <h2>Delivered order book</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Bid size</th>
+              <th>Bid</th>
+              <th>Ask</th>
+              <th>Ask size</th>
+            </tr>
+          </thead>
+          <tbody id="book"></tbody>
+        </table>
+      </section>
+      <section class="card">
+        <h2>Recent fills</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Side</th>
+              <th>Price</th>
+              <th>Size</th>
+              <th>Fee</th>
+            </tr>
+          </thead>
+          <tbody id="fills"></tbody>
+        </table>
+      </section>
+    </div>
+    <p id="notes"></p>
+    <small
+      >These short synthetic sessions do not establish live profitability or
+      tail safety. Values are in currency units unless labelled
+      otherwise.</small
+    >
+  </main>
+  <script>
+    const data = __PAYLOAD__;
+    const $ = (id) => document.getElementById(id);
+    const rows = data.equity;
+    const money = (x) => (x / 100).toFixed(2);
+    $("pnl").textContent = money(data.metrics.net_pnl_cents);
+    $("dd").textContent = money(data.metrics.maximum_drawdown_cents);
+    $("fees").textContent = money(data.metrics.fees_cents);
+    $("units").textContent = data.metrics.filled_units;
+    for (const name of data.config.symbols) {
+      const o = document.createElement("option");
+      o.textContent = name;
+      o.value = name;
+      $("symbol").append(o);
+    }
+    $("time").max = rows.length - 1;
+    $("time").value = rows.length - 1;
+    function chart(id, values, label) {
+      const c = $(id),
+        g = c.getContext("2d");
+      g.clearRect(0, 0, c.width, c.height);
+      const low = Math.min(...values),
+        high = Math.max(...values),
+        range = Math.max(1, high - low);
+      g.strokeStyle = "#e5824d";
+      g.lineWidth = 2;
+      g.beginPath();
+      values.forEach((v, i) => {
+        const x = 65 + (i * 915) / Math.max(1, values.length - 1),
+          y = 190 - ((v - low) * 145) / range;
+        i ? g.lineTo(x, y) : g.moveTo(x, y);
+      });
+      g.stroke();
+      g.fillStyle = "#ced9e4";
+      g.font = "14px system-ui";
+      g.fillText(label, 20, 24);
+      g.fillText(high.toFixed(2), 5, 50);
+      g.fillText(low.toFixed(2), 5, 194);
+    }
+    function cell(row, text) {
+      const td = document.createElement("td");
+      td.textContent = text;
+      row.append(td);
+    }
+    function show() {
+      const index = +$("time").value,
+        t = rows[index].time,
+        symbol = $("symbol").value;
+      const selected = rows.slice(0, index + 1);
+      $("clock").textContent = (t / 1e9).toFixed(3) + " seconds";
+      $("state").textContent =
+        symbol +
+        " inventory: " +
+        (rows[index].positions[symbol] || 0) +
+        " units";
+      chart(
+        "equity",
+        selected.map((r) => (r.equity_cents - data.config.capital_cents) / 100),
+        "Net P&L",
+      );
+      chart(
+        "inventory",
+        selected.map((r) => r.positions[symbol] || 0),
+        "Inventory: " + symbol,
+      );
+      const books = data.audit.filter(
+        (r) => r.time <= t && r.book && r.book.symbol === symbol,
+      );
+      const book = books.length ? books[books.length - 1].book : null;
+      $("book").replaceChildren();
+      if (book)
+        for (
+          let i = 0;
+          i < Math.min(5, Math.max(book.bids.length, book.asks.length));
+          i++
+        ) {
+          const tr = document.createElement("tr");
+          cell(tr, book.bids[i]?.[1] ?? "");
+          cell(tr, book.bids[i]?.[0] ?? "");
+          cell(tr, book.asks[i]?.[0] ?? "");
+          cell(tr, book.asks[i]?.[1] ?? "");
+          $("book").append(tr);
+        }
+      $("fills").replaceChildren();
+      for (const f of data.fills
+        .filter((f) => f.symbol === symbol && f.timestamp <= t)
+        .slice(-8)
+        .reverse()) {
+        const tr = document.createElement("tr");
+        cell(tr, f.side === 1 ? "Buy" : "Sell");
+        cell(tr, f.price);
+        cell(tr, f.quantity);
+        cell(tr, money(f.fee_cents));
+        $("fills").append(tr);
+      }
+    }
+    let timer = null;
+    $("time").oninput = show;
+    $("symbol").onchange = show;
+    $("play").onclick = () => {
+      if (timer) {
+        clearInterval(timer);
+        timer = null;
+        $("play").textContent = "Play replay";
+        return;
+      }
+      if (+$("time").value >= rows.length - 1) $("time").value = 0;
+      timer = setInterval(() => {
+        if (+$("time").value >= rows.length - 1) {
+          clearInterval(timer);
+          timer = null;
+          $("play").textContent = "Play replay";
+          return;
+        }
+        $("time").value =
+          +$("time").value + Math.max(1, Math.floor(rows.length / 200));
+        show();
+      }, 50);
+      $("play").textContent = "Pause";
+    };
+    $("notes").textContent =
+      "Policy: " +
+      data.config.policy +
+      " | Seed: " +
+      data.config.seed +
+      " | Market: " +
+      (data.config.market_family || "simple") +
+      " | Residual inventory: " +
+      data.metrics.residual_inventory +
+      " | Prices in ticks. Money uses cents per the run manifest.";
+    show();
+  </script>
+</html>

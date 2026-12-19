@@ -18,12 +18,7 @@ def write_json(path: Path, value: Any) -> None:
     path.write_text(json.dumps(value, indent=2, allow_nan=False) + "\n", encoding="utf-8")
 
 
-def write_run(result: Result, directory: Path) -> None:
-    if directory.exists() and any(directory.iterdir()):
-        raise ValueError(f"Output directory is not empty: {directory}")
-    directory.mkdir(parents=True, exist_ok=True)
-    config = asdict(result.config)
-    raw = json.dumps(config, sort_keys=True)
+def source_metadata() -> dict[str, Any]:
     package = Path(__file__).resolve().parent
     source_hash = hashlib.sha256()
     for path in sorted(package.glob("*.py")):
@@ -48,6 +43,26 @@ def write_run(result: Result, directory: Path) -> None:
         )
     except (subprocess.CalledProcessError, FileNotFoundError):
         commit, dirty = "unavailable", True
+    import scipy
+
+    return {
+        "version": __version__,
+        "git_commit": commit,
+        "git_dirty": dirty,
+        "package_source_sha256": source_hash.hexdigest(),
+        "python": platform.python_version(),
+        "numpy": np.__version__,
+        "scipy": scipy.__version__,
+    }
+
+
+def write_run(result: Result, directory: Path) -> None:
+    if directory.exists() and any(directory.iterdir()):
+        raise ValueError(f"Output directory is not empty: {directory}")
+    directory.mkdir(parents=True, exist_ok=True)
+    config = asdict(result.config)
+    raw = json.dumps(config, sort_keys=True)
+    provenance = source_metadata()
     files = {
         "config.json": config,
         "metrics.json": result.metrics,
@@ -55,22 +70,21 @@ def write_run(result: Result, directory: Path) -> None:
         "orders.json": result.orders,
         "fills.json": result.fills,
         "audit.json": result.audit,
+        "models.json": result.models,
     }
     for name, value in files.items():
         write_json(directory / name, value)
     manifest = {
         "environment": "interactive_synthetic",
-        "version": __version__,
+        **provenance,
         "config_sha256": hashlib.sha256(raw.encode()).hexdigest(),
-        "git_commit": commit,
-        "git_dirty": dirty,
-        "package_source_sha256": source_hash.hexdigest(),
-        "python": platform.python_version(),
-        "numpy": np.__version__,
         "price_units": "ticks",
         "money_units": "cents",
         "time_units": "nanoseconds",
         "external_data": False,
+        "accounting": result.config.accounting,
+        "tick_cents": result.config.tick_cents,
+        "margin_per_unit_cents": result.config.margin_per_unit,
         "empirically_calibrated": False,
         "borrowing": "synthetic, zero cost, bounded by inventory and gross limits",
         "background_agents": "exogenous replenished liquidity; no agent capital constraints",

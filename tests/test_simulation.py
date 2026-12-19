@@ -73,7 +73,7 @@ def test_random_paths_and_reproducibility(seed):
         dict(policy="missing"),
         dict(symbols=()),
         dict(symbols=("A", "A")),
-        dict(symbols=("A", "B", "C")),
+        dict(symbols=tuple("ABCDEFGHI")),
         dict(hedge=True),
         dict(volatility=float("nan")),
         dict(volatility=-1),

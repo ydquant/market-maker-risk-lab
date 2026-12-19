@@ -1,4 +1,4 @@
-# Initial synthetic pilots
+# Initial synthetic pilots (v0.1 archive)
 
 These are short execution demonstrations, not empirical strategy validation. Each row uses 10 paired seed sessions (0-9), with 1,000 one-millisecond world steps per session. Starting capital is 1,000,000 cents, maker fees are zero, and taker fees are one cent per unit. All seven comparisons retain every session.
 
@@ -17,3 +17,8 @@ A wider spread can appear safer because it receives few or no fills. Hedging can
 The machine-readable companion retains all per-seed metrics and exploratory paired intervals. ES estimates from ten one-second episodes are not reliable estimates of live tail risk. The reference seed-42 chart uses a separate seed.
 
 Reproduce with `python scripts/run_pilots.py --seeds 10 --steps 1000 --output artifacts/pilots`, then run this summary script on that directory.
+
+These values were generated before the v0.2 simulator/model expansion. For exact
+source reproduction, check out revision `61600fa99929d1339d69f62c7ad4766e4db51c56`
+from the repository, then use its locked environment and pilot commands. Running
+the retained pilot definitions under v0.2 may change paths as execution evolves.

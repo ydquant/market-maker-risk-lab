@@ -3,8 +3,12 @@
 from dataclasses import dataclass
 from fractions import Fraction
 
-from mmrl.accounting import CashLedger
+import numpy as np
+from numpy.typing import NDArray
+
+from mmrl.accounting import CashLedger, FuturesAccount
 from mmrl.core import Side, positive_int
+from mmrl.portfolio import interval_factor_risk
 
 
 @dataclass(frozen=True)
@@ -23,7 +27,11 @@ class Reservation:
 
 class RiskBook:
     def __init__(
-        self, ledger: CashLedger, limit: int, gross_limit: int, fee_per_unit: int = 0
+        self,
+        ledger: CashLedger | FuturesAccount,
+        limit: int,
+        gross_limit: int,
+        fee_per_unit: int = 0,
     ) -> None:
         positive_int(limit, "Inventory limit")
         positive_int(gross_limit, "Gross limit")
@@ -34,6 +42,10 @@ class RiskBook:
         self.gross_limit = gross_limit
         self.fee_per_unit = fee_per_unit
         self.pending: dict[str, Reservation] = {}
+        self.symbol_limits: dict[str, int] = {}
+        self.factor_loadings: NDArray[np.float64] | None = None
+        self.factor_limits: NDArray[np.float64] | None = None
+        self.margin_per_unit: int = 0
 
     def extremes(self, symbol: str, extra: Reservation | None = None) -> tuple[int, int]:
         orders = list(self.pending.values()) + ([] if extra is None else [extra])
@@ -46,7 +58,9 @@ class RiskBook:
         if order.symbol not in self.ledger.instruments:
             return "invalid_order"
         lo, hi = self.extremes(order.symbol, order)
-        if max(abs(lo), abs(hi)) > self.limit:
+        cap = self.symbol_limits.get(order.symbol, self.limit)
+        old_lo, old_hi = self.extremes(order.symbol)
+        if max(abs(lo), abs(hi)) > cap and max(abs(lo), abs(hi)) > max(abs(old_lo), abs(old_hi)):
             return "inventory_limit"
         if not self.ledger.allow_short and lo < 0:
             return "stock_unavailable"
@@ -57,10 +71,14 @@ class RiskBook:
             for o in orders
             if o.side == Side.BUY
         )
-        if cash_needed > self.ledger.cash:
+        if not isinstance(self.ledger, FuturesAccount) and cash_needed > self.ledger.cash:
             return "cash_unavailable"
         gross = Fraction(0)
         old_gross = Fraction(0)
+        lower, upper = [], []
+        old_lower, old_upper = [], []
+        reserved_margin = 0
+        old_margin = 0
         for symbol, instrument in self.ledger.instruments.items():
             mark = max(
                 [marks.get(symbol, Fraction(0))]
@@ -70,8 +88,25 @@ class RiskBook:
             old_low, old_high = self.extremes(symbol)
             gross += max(abs(low), abs(high)) * mark * instrument.tick_cents
             old_gross += max(abs(old_low), abs(old_high)) * mark * instrument.tick_cents
+            lower.append(float(low * mark * instrument.tick_cents))
+            upper.append(float(high * mark * instrument.tick_cents))
+            old_lower.append(float(old_low * mark * instrument.tick_cents))
+            old_upper.append(float(old_high * mark * instrument.tick_cents))
+            reserved_margin += max(abs(low), abs(high)) * self.margin_per_unit
+            old_margin += max(abs(old_low), abs(old_high)) * self.margin_per_unit
         if gross > self.gross_limit and gross > old_gross:
             return "gross_limit"
+        if (
+            isinstance(self.ledger, FuturesAccount)
+            and reserved_margin > self.ledger.equity(marks)
+            and reserved_margin > old_margin
+        ):
+            return "margin_unavailable"
+        if self.factor_loadings is not None and self.factor_limits is not None:
+            proposed = interval_factor_risk(lower, upper, self.factor_loadings)
+            previous = interval_factor_risk(old_lower, old_upper, self.factor_loadings)
+            if np.any((proposed > self.factor_limits) & (proposed > previous)):
+                return "factor_limit"
         return None
 
     def reserve(self, order_id: str, order: Reservation, marks: dict[str, Fraction]) -> str | None:

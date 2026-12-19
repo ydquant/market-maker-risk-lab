@@ -1,0 +1,14 @@
+{
+  "seed": 1000,
+  "steps": 1000,
+  "policy": "adaptive",
+  "accounting": "futures",
+  "tick_cents": 500,
+  "margin_per_unit": 250000,
+  "capital_cents": 10000000,
+  "gross_limit_cents": 100000000,
+  "market_family": "clustered",
+  "variable_latency": true,
+  "maker_fee_cents": 100,
+  "taker_fee_cents": 125
+}

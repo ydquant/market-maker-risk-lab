@@ -4,7 +4,7 @@ title: "Market Maker Risk Lab"
 authors:
   - family-names: Duvekot
     given-names: Youp
-version: 0.1.0
+version: 0.2.0
 date-released: 2026-12-19
 url: "https://github.com/ydquant/market-maker-risk-lab"
 license: MIT

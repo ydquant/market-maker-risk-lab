@@ -1,3 +1,8 @@
+> Implementation note (v0.2): the [completion matrix](status.md) and
+> [experiment notes](experiments.md) describe what runs today. This original
+> specification also contains empirical and integrated-policy extensions that
+> the current synthetic evidence does not establish.
+
 ---
 title: "Market Maker Risk Lab"
 subtitle: "Complete research and implementation blueprint"

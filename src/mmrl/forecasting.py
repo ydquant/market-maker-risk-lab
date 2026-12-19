@@ -1,0 +1,260 @@
+"""Causal features and small fitted models with explicit label cutoffs."""
+
+from dataclasses import dataclass
+from typing import Any
+
+import numpy as np
+from numpy.typing import ArrayLike, NDArray
+from scipy.optimize import minimize, minimize_scalar
+from scipy.special import expit, logsumexp
+
+from mmrl.core import Snapshot
+
+FEATURES = ("imbalance", "spread", "side", "distance", "log_ahead", "volatility", "age")
+
+
+@dataclass
+class CausalFeatures:
+    last: Snapshot | None = None
+    variance_rate: float = 0.0
+    last_delivery: int = -1
+
+    def update(self, snapshot: Snapshot, delivered: int) -> bool:
+        if delivered < snapshot.timestamp or delivered < self.last_delivery:
+            raise ValueError("Features cannot receive future data or run backwards.")
+        self.last_delivery = delivered
+        if self.last is not None and snapshot.timestamp < self.last.timestamp:
+            return False
+        if snapshot.mid is not None and self.last is not None and self.last.mid is not None:
+            dt = (snapshot.timestamp - self.last.timestamp) / 1e9
+            if dt > 0:
+                move = float(snapshot.mid - self.last.mid)
+                weight = -np.expm1(-dt / 0.05)
+                self.variance_rate = (1 - weight) * self.variance_rate + weight * move**2 / dt
+        self.last = snapshot
+        return True
+
+    def vector(self, side: int, distance: float, ahead: float, now: int) -> NDArray[np.float64]:
+        snap = self.last
+        if snap is None or snap.mid is None or now < self.last_delivery:
+            raise ValueError("A valid delivered book is required.")
+        return np.array(
+            [
+                snap.imbalance,
+                snap.asks[0][0] - snap.bids[0][0],
+                side,
+                distance,
+                np.log1p(max(0, ahead)),
+                np.sqrt(self.variance_rate),
+                (now - snap.timestamp) / 1e9,
+            ],
+            dtype=float,
+        )
+
+
+@dataclass(frozen=True)
+class FittedModel:
+    mean: NDArray[np.float64]
+    scale: NDArray[np.float64]
+    coefficients: NDArray[np.float64]
+    logistic: bool
+    cutoff: int
+    samples: int
+    residual_scale: float
+
+    @classmethod
+    def restore(cls, record: dict[str, Any]) -> "FittedModel":
+        mean, scale, beta = (
+            np.asarray(record[k], float) for k in ["mean", "scale", "coefficients"]
+        )
+        if (
+            mean.ndim != 1
+            or scale.shape != mean.shape
+            or beta.shape != (len(mean) + 1,)
+            or np.any(scale <= 0)
+            or not all(np.isfinite(a).all() for a in [mean, scale, beta])
+            or type(record["logistic"]) is not bool
+            or not np.isfinite(record["residual_scale"])
+            or record["residual_scale"] < 0
+            or record["samples"] < 3
+        ):
+            raise ValueError("Invalid serialised model schema.")
+        return cls(
+            mean,
+            scale,
+            beta,
+            record["logistic"],
+            int(record["cutoff"]),
+            int(record["samples"]),
+            float(record["residual_scale"]),
+        )
+
+    def record(self) -> dict[str, object]:
+        return {
+            "mean": self.mean.tolist(),
+            "scale": self.scale.tolist(),
+            "coefficients": self.coefficients.tolist(),
+            "logistic": self.logistic,
+            "cutoff": self.cutoff,
+            "samples": self.samples,
+            "residual_scale": self.residual_scale,
+        }
+
+    def predict(self, features: ArrayLike) -> NDArray[np.float64]:
+        x = np.asarray(features, dtype=float)
+        if x.ndim == 1:
+            x = x[None, :]
+        if x.ndim != 2 or x.shape[1] != len(self.mean) or not np.isfinite(x).all():
+            raise ValueError("Prediction features have the wrong schema or contain missing values.")
+        linear = self.coefficients[0] + ((x - self.mean) / self.scale) @ self.coefficients[1:]
+        return np.asarray(expit(linear) if self.logistic else linear, dtype=float)
+
+
+def fit_model(
+    features: ArrayLike,
+    target: ArrayLike,
+    times: ArrayLike,
+    label_ends: ArrayLike,
+    cutoff: int,
+    *,
+    logistic: bool = False,
+    ridge: float = 1.0,
+) -> FittedModel:
+    x, y = np.asarray(features, dtype=float), np.asarray(target, dtype=float)
+    start, end = np.asarray(times), np.asarray(label_ends)
+    if (
+        x.ndim != 2
+        or len(x) < 3
+        or y.shape != (len(x),)
+        or start.shape != y.shape
+        or end.shape != y.shape
+    ):
+        raise ValueError("Training arrays must have matching rows and at least three examples.")
+    if (
+        not all(np.isfinite(a).all() for a in [x, y, start, end])
+        or not np.isfinite(ridge)
+        or ridge <= 0
+    ):
+        raise ValueError("Training values must be finite and ridge strictly positive.")
+    if np.any(end < start) or np.any(end >= cutoff) or np.any(start >= cutoff):
+        raise ValueError("Every training label must have matured before the cutoff.")
+    if logistic and np.any((y != 0) & (y != 1)):
+        raise ValueError("Logistic targets must be zero or one.")
+    mean, scale = x.mean(axis=0), x.std(axis=0)
+    scale = np.maximum(scale, 1e-8)
+    design = np.column_stack([np.ones(len(x)), (x - mean) / scale])
+    penalty = np.eye(design.shape[1]) * ridge
+    penalty[0, 0] = 0
+    if logistic:
+
+        def loss(beta: NDArray[np.float64]) -> tuple[float, NDArray[np.float64]]:
+            z = design @ beta
+            value = np.logaddexp(0, z).sum() - y @ z + 0.5 * beta @ penalty @ beta
+            gradient = design.T @ (expit(z) - y) + penalty @ beta
+            return float(value), gradient
+
+        result = minimize(
+            loss,
+            np.zeros(design.shape[1]),
+            jac=True,
+            method="L-BFGS-B",
+            options={"maxiter": 2000, "gtol": 1e-7},
+        )
+        if not result.success:
+            raise ValueError(f"Logistic fit did not converge: {result.message}")
+        coefficients = np.asarray(result.x, dtype=float)
+        residual = y - expit(design @ coefficients)
+    else:
+        coefficients = np.linalg.solve(design.T @ design + penalty, design.T @ y)
+        residual = y - design @ coefficients
+    return FittedModel(
+        mean,
+        scale,
+        coefficients,
+        logistic,
+        int(cutoff),
+        len(x),
+        float(np.sqrt(np.mean(residual**2))),
+    )
+
+
+@dataclass(frozen=True)
+class Forecasts:
+    fill: FittedModel
+    markout: FittedModel
+    ensemble: tuple[FittedModel, ...] = ()
+    fill_ensemble: tuple[FittedModel, ...] = ()
+    horizon_seconds: float = 0.02
+
+    @classmethod
+    def restore(cls, record: dict[str, Any]) -> "Forecasts":
+        return cls(
+            FittedModel.restore(record["fill"]),
+            FittedModel.restore(record["markout"]),
+            tuple(FittedModel.restore(m) for m in record["markout_ensemble"]),
+            tuple(FittedModel.restore(m) for m in record["fill_ensemble"]),
+            float(record["horizon_seconds"]),
+        )
+
+    def record(self) -> dict[str, object]:
+        return {
+            "horizon_seconds": self.horizon_seconds,
+            "fill": self.fill.record(),
+            "markout": self.markout.record(),
+            "markout_ensemble": [m.record() for m in self.ensemble],
+            "fill_ensemble": [m.record() for m in self.fill_ensemble],
+        }
+
+    def fill_uncertainty(self, features: ArrayLike) -> float:
+        return (
+            float(np.std([float(m.predict(features)[0]) for m in self.fill_ensemble]))
+            if self.fill_ensemble
+            else 0.0
+        )
+
+    def estimate(self, features: ArrayLike) -> tuple[float, float, float]:
+        probability = float(self.fill.predict(features)[0])
+        markout = float(self.markout.predict(features)[0])
+        predictions = [float(model.predict(features)[0]) for model in self.ensemble]
+        disagreement = float(np.std(predictions)) if predictions else self.markout.residual_scale
+        return probability, markout, disagreement
+
+
+def fit_fill_intensity(
+    distance: ArrayLike, exposure_seconds: ArrayLike, counts: ArrayLike
+) -> tuple[float, float]:
+    d, t, n = (
+        np.asarray(distance, float),
+        np.asarray(exposure_seconds, float),
+        np.asarray(counts, float),
+    )
+    if (
+        d.ndim != 1
+        or t.shape != d.shape
+        or n.shape != d.shape
+        or len(d) < 2
+        or not all(np.isfinite(a).all() for a in [d, t, n])
+        or np.any(d < 0)
+        or np.any(t <= 0)
+        or np.any(n < 0)
+        or np.any(n != np.floor(n))
+        or n.sum() == 0
+        or np.ptp(d) == 0
+    ):
+        raise ValueError(
+            "Distinct distances, positive exposures and nonzero integer counts are required."
+        )
+
+    def profile(k: float) -> float:
+        log_exposure = float(logsumexp(np.log(t) - k * d))
+        log_arrival = np.log(n.sum()) - log_exposure
+        return float(-np.sum(n * (log_arrival - k * d)) + n.sum())
+
+    result = minimize_scalar(profile, bounds=(1e-5, 20), method="bounded")
+    if not result.success:
+        raise ValueError("Fill intensity calibration failed.")
+    k = float(result.x)
+    log_arrival = np.log(n.sum()) - float(logsumexp(np.log(t) - k * d))
+    if log_arrival > np.log(np.finfo(float).max):
+        raise ValueError("The fitted zero-distance intensity exceeds the numeric range.")
+    return float(np.exp(log_arrival)), k

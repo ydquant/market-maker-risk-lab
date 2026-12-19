@@ -11,6 +11,7 @@ class Exchange:
         if not instruments or len(self.instruments) != len(instruments):
             raise ValueError("Instrument names must be nonempty and unique.")
         self.orders: dict[str, Order] = {}
+        self._active: dict[str, dict[str, Order]] = {i.symbol: {} for i in instruments}
         self._sequence = 0
         self._trade = 0
         self.time = 0
@@ -25,8 +26,8 @@ class Exchange:
             raise ValueError(f"Unknown instrument: {symbol}")
         return [
             o
-            for o in self.orders.values()
-            if o.symbol == symbol and o.status == Status.LIVE and (side is None or o.side == side)
+            for o in self._active[symbol].values()
+            if o.status == Status.LIVE and (side is None or o.side == side)
         ]
 
     def snapshot(self, symbol: str) -> Snapshot:
@@ -104,10 +105,13 @@ class Exchange:
             resting.remaining -= size
             if resting.remaining == 0:
                 resting.status = Status.FILLED
+                self._active[symbol].pop(resting.order_id)
         if order.remaining == 0:
             order.status = Status.FILLED
         elif order.status == Status.LIVE and ioc:
             order.status = Status.EXPIRED
+        if order.status == Status.LIVE:
+            self._active[symbol][order_id] = order
         return order, fills
 
     def cancel(self, order_id: str, time: int) -> bool:
@@ -116,6 +120,7 @@ class Exchange:
         if order.status != Status.LIVE:
             return False
         order.status = Status.CANCELLED
+        self._active[order.symbol].pop(order_id)
         return True
 
     def reduce(self, order_id: str, remaining: int, time: int) -> None:

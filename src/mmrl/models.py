@@ -46,6 +46,7 @@ def inventory_hjb(
     terminal_penalty: float = 0.5,
     fee: float = 0.0,
     drift: float = 0.0,
+    allow_withdrawal: bool = False,
 ) -> HJBSolution:
     """Solve the blueprint's discrete, unit-size expected-P&L control problem.
 
@@ -75,13 +76,15 @@ def inventory_hjb(
             if j + 1 < len(q):
                 scores = rate * (delta - fee + nxt[j + 1] - nxt[j])
                 chosen = int(scores.argmax())
-                bid[t, j] = delta[chosen]
-                gain += float(scores[chosen])
+                if not allow_withdrawal or scores[chosen] > 0:
+                    bid[t, j] = delta[chosen]
+                    gain += float(scores[chosen])
             if j > 0:
                 scores = rate * (delta - fee + nxt[j - 1] - nxt[j])
                 chosen = int(scores.argmax())
-                ask[t, j] = delta[chosen]
-                gain += float(scores[chosen])
+                if not allow_withdrawal or scores[chosen] > 0:
+                    ask[t, j] = delta[chosen]
+                    gain += float(scores[chosen])
             value[t, j] = nxt[j] + dt * gain
     return HJBSolution(q, value, bid, ask, dt)
 

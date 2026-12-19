@@ -1,0 +1,129 @@
+version = 2
+package_version = "0.2.0"
+environment = "synthetic_only"
+empirical_calibration = false
+selection_seeds = [100, 101]
+forecast_validation_seeds = [2000, 2001]
+trading_primary = "paired mean net P&L difference in cents; report exposure and participation"
+interval = "paired whole-episode bootstrap; exploratory, no adjusted significance claim"
+activity_matching = "development size/risk frontier; unmatched comparisons remain explicit"
+
+[[study]]
+id = "e01"
+status = "implemented_synthetic"
+environment = "interactive_synthetic"
+baseline = "linear skew"
+candidate = "adaptive finite-action quotes"
+falsification = "risk control loses its advantage at comparable participation"
+
+[[study]]
+id = "e02"
+status = "implemented_synthetic"
+environment = "interactive_synthetic"
+baseline = "nominal finite-action model"
+candidate = "fitted fill and signed markout"
+falsification = "frozen fitted models fail under jump-family distribution shift"
+
+[[study]]
+id = "e03"
+status = "implemented_synthetic"
+environment = "interactive_synthetic"
+baseline = "fitted quotes"
+candidate = "cancellation-risk allowance"
+falsification = "protection only reduces activity without a better frontier"
+
+[[study]]
+id = "e04"
+status = "implemented_synthetic"
+environment = "interactive_synthetic"
+baseline = "fitted quotes"
+candidate = "worst-scenario development selection"
+falsification = "selected controller fails on unseen stress or another generator"
+
+[[study]]
+id = "e05"
+status = "implemented_synthetic"
+environment = "interactive_synthetic"
+baseline = "A quotes, no hedge"
+candidate = "training covariance ratio and cost-aware integer B hedge"
+falsification = "actual hedge costs outweigh risk reduction"
+
+[[study]]
+id = "e06"
+status = "implemented_synthetic"
+environment = "interactive_synthetic"
+baseline = "refresh on desired price change"
+candidate = "queue-value keep versus replace"
+falsification = "queue benefit vanishes under alternate consumption assumptions"
+
+[[study]]
+id = "p01"
+status = "implemented_synthetic"
+environment = "interactive_synthetic"
+baseline = "independent fitted models"
+candidate = "cross-inventory risk"
+falsification = "same shared capital performs as well without coordination"
+
+[[study]]
+id = "p02"
+status = "implemented_synthetic"
+environment = "interactive_synthetic"
+baseline = "coordinated fitted models"
+candidate = "shared finite scenario size allocation"
+falsification = "no improvement after participation/capital matching"
+
+[[study]]
+id = "p03"
+status = "implemented_synthetic"
+environment = "shared_execution_fixture"
+baseline = "separate hedge targets"
+candidate = "consolidated hedge targets"
+falsification = "same final hedge fails to reduce actual external costs"
+
+[[study]]
+id = "p04"
+status = "implemented_synthetic"
+environment = "interactive_synthetic"
+baseline = "coordinated thin stress"
+candidate = "scenario allocation under thin stress"
+falsification = "protective effect fails in an alternative joint stress family"
+
+[[study]]
+id = "r01"
+status = "implemented_synthetic"
+environment = "controlled_censored_exit"
+baseline = "inventory/current-liquidity score"
+candidate = "bounded loss/exit neighbour estimator"
+falsification = "simple state score dominates matched admission exit ES"
+
+[[study]]
+id = "r02"
+status = "implemented_synthetic"
+environment = "interactive_synthetic"
+baseline = "circular-shifted stress coupling"
+candidate = "joint depth/delay coupling"
+falsification = "control differences disappear with alternate dependence"
+
+[[study]]
+id = "r03"
+status = "implemented_synthetic"
+environment = "interactive_synthetic"
+baseline = "uniform uncertainty edge penalty"
+candidate = "price/fill-specific interventions"
+falsification = "scalar rule matches performance at comparable activity"
+
+[[study]]
+id = "r04"
+status = "implemented_synthetic"
+environment = "controlled_censored_recovery"
+baseline = "constant hazard and state trigger"
+candidate = "proportional-hazard recovery estimator"
+falsification = "calibration or matched false recovery does not improve"
+
+[[study]]
+id = "r05"
+status = "implemented_synthetic"
+environment = "finite_state_control"
+baseline = "static capacity buffer"
+candidate = "dynamic capacity Bellman policy"
+falsification = "static buffer matches risk-adjusted utility"

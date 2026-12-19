@@ -4,3 +4,5 @@ recursive-include studies *.md *.toml *.json
 recursive-include scripts *.py
 recursive-include examples *.py
 recursive-include tests *.py
+recursive-include configs *.json
+recursive-include src/mmrl/templates *.html

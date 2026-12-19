@@ -1,20 +1,24 @@
-# Build roadmap
+# Build order and next work
 
-The full milestone plan is in section 18 of the [blueprint](blueprint.md).
+The synthetic build now follows the computational layers in the [blueprint](blueprint.md):
 
-The first release implements the reference exchange, cash accounting, delayed order
-handling, pending-risk reservations, analytical benchmarks and small synthetic pilots.
-The following work remains substantive research and engineering:
+1. FIFO exchange, exact ledgers, delayed observed state and pending reservations.
+2. Analytical AS/HJB references and independent mathematical tests.
+3. Three expanded stress generators with finite execution.
+4. Causal probes, fill/markout fitting, frozen seed folds and forecast validation.
+5. Finite price/size/withdrawal decisions, adaptive limits, latency and queue values.
+6. Estimated cost-aware hedging, integrated futures margin and portfolio allocation.
+7. Six model experiments, four portfolio studies and five exploratory research runners.
+8. Reproducible result/model records, offline replay, package distribution and CI.
 
-1. Audit available order-level/depth data and implement one normalised replay adapter.
-2. Compare reconstructed queues with hand-inspected events and alternate assumptions.
-3. Add fill-conditioned markout labels, forecast calibration and chronological splits.
-4. Replace conservative spread and refresh heuristics with explicit decision-value models.
-5. Estimate hedge ratios and integrate futures/margin/borrow accounting into the simulator.
-6. Add constrained portfolio allocation with pending-order factor/capital reservations.
-7. Complete the five proposed research studies, starting with joint infrastructure stress.
-8. Add an interactive replay dashboard and publish evidence-backed research reports.
+The [status matrix](status.md) records where a research idea is a controlled model
+rather than a full order-book policy. The remaining work is about stronger evidence:
+longer repeated sessions, queue model sensitivity, alternative dependence structures,
+more precise activity matching, and eventual lawful event-data calibration. R01/R04
+can next be connected to executable exchange exit/recovery episodes; R03 can add
+separately calibrated latency and hedge ensembles. None is claimed complete as an
+empirically validated strategy.
 
-Each feature needs a small correctness fixture and a declared research benchmark.
-Publish negative results. Keep the initial synthetic demo runnable while adding a
-data adapter; contributors should not need a private feed to understand the code.
+Keep the project useful without paid data. Publish failed hypotheses and avoid
+renaming inspected evaluation seeds as new holdouts. Live routing is a separate
+engineering project, not the next checkbox for a CV research repository.

@@ -100,3 +100,46 @@ class FuturesLedger:
     def settle(self, price: int) -> None:
         self.cash = self.equity(price)
         self.basis = Fraction(price) if self.position else Fraction(0)
+
+
+@dataclass
+class FuturesAccount:
+    cash: Fraction
+    instruments: dict[str, Instrument]
+    allow_short: bool = True
+    positions: dict[str, int] = field(default_factory=dict)
+    fees: int = 0
+    fills: dict[str, tuple[Fill, int]] = field(default_factory=dict)
+    books: dict[str, FuturesLedger] = field(default_factory=dict)
+
+    def apply(self, fill: Fill, fee: int = 0) -> bool:
+        if fill.execution_id in self.fills:
+            if self.fills[fill.execution_id] != (fill, fee):
+                raise ValueError("An execution ID was reused with different contents.")
+            return False
+        book = self.books.setdefault(
+            fill.symbol, FuturesLedger(Fraction(0), self.instruments[fill.symbol].tick_cents)
+        )
+        previous = book.cash
+        book.trade(int(fill.side) * fill.quantity, fill.price, fee)
+        self.cash += book.cash - previous
+        self.positions[fill.symbol] = book.position
+        self.fees += fee
+        self.fills[fill.execution_id] = fill, fee
+        return True
+
+    def equity(self, marks: dict[str, Fraction]) -> Fraction:
+        return self.cash + sum(
+            (
+                book.position * (marks[symbol] - book.basis) * book.tick_cents
+                for symbol, book in self.books.items()
+                if book.position
+            ),
+            start=Fraction(0),
+        )
+
+    def settle(self, symbol: str, price: int) -> None:
+        book = self.books[symbol]
+        previous = book.cash
+        book.settle(price)
+        self.cash += book.cash - previous

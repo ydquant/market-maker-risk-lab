@@ -1,0 +1,127 @@
+"""Turn an unchanged programme JSON into its reviewable research note."""
+
+import argparse
+import json
+from pathlib import Path
+from statistics import mean
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("input", type=Path)
+parser.add_argument("--output", type=Path, required=True)
+parser.add_argument("--figure", type=Path)
+args = parser.parse_args()
+report = json.loads(args.input.read_text())
+if args.output.exists() or (args.figure is not None and args.figure.exists()):
+    raise SystemExit("Choose new summary and figure output paths.")
+studies = report["studies"]
+rows = []
+for name in ["e01", "e02", "e03", "e04", "e05", "e06", "p01", "p02", "p04", "r03"]:
+    study = studies[name]
+    baseline, candidate = study["rows"]["baseline"], study["rows"]["candidate"]
+    lo, hi = study["paired_95_interval_cents"]
+    rows.append(
+        f"| {name.upper()} | {mean(r['net_pnl_cents'] for r in baseline):.2f} | "
+        f"{mean(r['net_pnl_cents'] for r in candidate):.2f} | "
+        f"{study['mean_difference_cents']:.2f} [{lo:.2f}, {hi:.2f}] | "
+        f"{mean(r['filled_units'] for r in baseline):.1f} / "
+        f"{mean(r['filled_units'] for r in candidate):.1f} | "
+        f"{mean(r['quoted_notional_cent_seconds'] for r in baseline):.0f} / "
+        f"{mean(r['quoted_notional_cent_seconds'] for r in candidate):.0f} |"
+    )
+steps = studies["e01"]["rows"]["baseline"][0]["config"]["steps"]
+forecast = report["forecast_validation"]
+source = report["provenance"]["package_source_sha256"]
+text = (
+    "# Version 0.2 synthetic research results\n\n"
+    f"Run: {len(report['training_seeds'])} training episodes, selection seeds 100–101, "
+    f"{len(report['test_seeds'])} test episodes per trading policy, {steps} one-millisecond "
+    "world steps per episode plus delayed exits/reports. All evaluated test seeds are retained. "
+    "All trading money below is in cents, not currency units.\n\n"
+    "The [machine-readable record](v02_results.json) contains full per-seed metrics, "
+    "configurations, fitted model coefficients, folds, development sweeps and provenance. "
+    "These public seeds have now been inspected. This is synthetic evidence with exogenous "
+    "background funding, not an untouched empirical holdout or proof of a trading edge.\n\n"
+    "## Trading comparisons\n\n"
+    "| Study | Baseline mean | Candidate mean | Paired difference [95% interval] | "
+    "Filled units B / C | Quote notional-time B / C |\n"
+    "|---|---:|---:|---:|---:|---:|\n"
+    + "\n".join(rows)
+    + "\n\nIntervals resample whole paired episodes; they are exploratory and not adjusted "
+    "for multiple hypotheses. ES from one-second episodes is not a daily tail forecast. "
+    "Unmatched participation is explicit; a lower loss with fewer quotes is not by itself "
+    "an improved risk/service frontier. No negative result or seed was removed.\n\n"
+)
+hedge_study = studies["e05"]
+if all(
+    {k: v for k, v in a.items() if k != "config"} == {k: v for k, v in b.items() if k != "config"}
+    for a, b in zip(hedge_study["rows"]["baseline"], hedge_study["rows"]["candidate"], strict=True)
+):
+    ratio = hedge_study["rows"]["candidate"][0]["config"]["hedge_ratio"]
+    text += (
+        f"E05 has identical paired metrics with fitted hedge ratio {ratio:.4f}. "
+        "The cost-aware integer hedge is effectively inactive in this setting; this "
+        "cohort provides no evidence about the value of active hedging. A separate "
+        "execution test forces a carried exposure and checks actual B-book hedges "
+        "and their costs. No parameters were retuned against this final cohort.\n\n"
+    )
+exit_result, recovery, capacity = (studies[k] for k in ["r01", "r04", "r05"])
+shared = studies["p03"]["results"]
+text += (
+    "## Controlled research models\n\n"
+    f"P03 same final hedge: external units {shared['independent']['volume']} → "
+    f"{shared['shared']['volume']}; fees {shared['independent']['fees_cents']} → "
+    f"{shared['shared']['fees_cents']} cents. This is a shared-execution fixture, not a "
+    "portfolio return estimate.\n\n"
+    f"R01 matched admissions: {exit_result['matched_admissions']}; bounded synthetic exit-loss "
+    f"ES {exit_result['baseline_exit_loss_es']:.3f} → "
+    f"{exit_result['candidate_exit_loss_es']:.3f}. Its controlled loss units are not "
+    "the exchange account's cents.\n\n"
+    f"R04 Brier {recovery['baseline_brier']:.4f} → {recovery['candidate_brier']:.4f}; "
+    f"matched false-recovery rate {recovery['baseline_false_recovery_rate']:.3f} → "
+    f"{recovery['candidate_false_recovery_rate']:.3f}. Calibration/resumption scores "
+    "are not trading P&L.\n\n"
+    f"R05 dynamic minus static utility: {capacity['mean_utility_difference']:.3f}, "
+    f"paired interval {capacity['paired_95_interval']}; {capacity['episodes']} new episodes. "
+    "Utility subtracts running risk and terminal cost as well as hedge cost. "
+    "It must not be presented as cash earned.\n\n"
+    "R02 preserves factor marginals under a circular depth shift; both coupling variants "
+    "and their trading rows are in the JSON. R03 fits price/fill disagreement, not four "
+    "independently validated error families. See the "
+    "[experiment definitions](../docs/experiments.md).\n\n"
+    "## Forecasts and reproduction\n\n"
+    f"Calibration: {report['calibration']['orders']} matured probe orders, "
+    f"{report['calibration']['fills']} conditional markout examples. Independent jump-family "
+    f"forecast check: {forecast['orders']} orders; fill Brier {forecast['brier']:.4f}, "
+    f"conditional markout MAE {forecast['markout_mae_ticks']} ticks. Reliability bins are "
+    "saved in the JSON. A fitted model is not necessarily a good transferred model.\n\n"
+    f"Package Python-source SHA-256: `{source}`. Version and Python/NumPy/SciPy versions "
+    "are recorded alongside it. The original source export had no local Git HEAD; "
+    "its exact package contents are identified by this fingerprint.\n\n"
+    "```bash\n"
+    f"uv run mmrl research --steps {steps} --train-episodes {len(report['training_seeds'])} "
+    f"--test-episodes {len(report['test_seeds'])} --output artifacts/reproduce-v02.json\n"
+    "uv run python scripts/summarize_program.py artifacts/reproduce-v02.json "
+    "--output artifacts/reproduce-v02.md\n```\n"
+)
+if args.figure:
+    import matplotlib.pyplot as plt
+
+    names = ["e01", "e02", "e03", "e04", "e05", "e06", "p01", "p02", "p04", "r03"]
+    differences = [studies[n]["mean_difference_cents"] for n in names]
+    intervals = [studies[n]["paired_95_interval_cents"] for n in names]
+    errors = [
+        [v - interval[0] for v, interval in zip(differences, intervals, strict=True)],
+        [interval[1] - v for v, interval in zip(differences, intervals, strict=True)],
+    ]
+    fig, axis = plt.subplots(figsize=(10, 5), layout="constrained")
+    axis.errorbar([n.upper() for n in names], differences, yerr=errors, fmt="o", color="#b85d2a")
+    axis.axhline(0, color="#7b8791", linewidth=0.8)
+    axis.set_ylabel("Candidate − baseline P&L (cents per synthetic episode)")
+    axis.set_title("Synthetic model comparisons | paired whole-episode intervals")
+    axis.set_xlabel("Unmatched activity; see the report for quote participation")
+    args.figure.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(args.figure)
+    plt.close(fig)
+args.output.parent.mkdir(parents=True, exist_ok=True)
+args.output.write_text(text)
+print(args.output)
