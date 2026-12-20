@@ -251,3 +251,11 @@ def test_fixture_pipeline_and_installed_cli(tmp_path):
         settings = dict(probe_stride=1, generated_seconds=3) | kwargs
         with pytest.raises(ValueError):
             run_empirical(tmp_path / "mbo.csv", spec, 20 * 10**9, 40 * 10**9, **settings)
+
+
+def test_clear_without_snapshot_flag_censors_live_labels():
+    rows = list(FIXTURE["fixture_events"](3))
+    reset = FeedEvent(100, 400_000_000, 400_000_000, "1", "R", "N", None, 0, 0, 0)
+    data = collect_market(iter(rows + [reset]), (), probe_stride=1)
+    assert data.audit.counts["snapshot_censored_probes"] > 0
+    assert not data.audit.counts["censored_probes"]

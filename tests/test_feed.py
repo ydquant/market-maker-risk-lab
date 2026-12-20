@@ -293,3 +293,13 @@ def test_csv_gzip_filter_exact_prices_and_ambiguous_symbols(tmp_path):
         "ts_event,instrument_id,action,flags,sequence,symbol,bid_px_00,bid_sz_00,ask_px_00,ask_sz_00\n1,1,T,128,1,X,1,1,2,2\n2,1,A,0,2,X,1,1,2,2\n3,1,A,128,3,X,1,1,2,2\n"
     )
     assert len(list(read_bbo(bbo, spec))) == 1
+
+
+def test_plain_book_clear_marks_a_segment_boundary_and_join_rejects_unsorted_keys():
+    points = [p for p, _, _ in reconstruct(iter(initial() + [event("R", time=1, seq=1)]))]
+    assert points[-1].snapshot and points[-1].mid is None
+    refs = [dict(event_ns=0, sequence=0, instrument="1", bid=(100, 2), ask=(102, 3))]
+    with pytest.raises(ValueError, match="reconstruction keys"):
+        compare_bbo(iter(points[::-1]), iter(refs))
+    with pytest.raises(ValueError, match="reference keys"):
+        compare_bbo(iter([]), iter([refs[0] | dict(event_ns=2), refs[0]]))

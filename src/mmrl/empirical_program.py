@@ -254,6 +254,17 @@ def run_empirical(
         ),
         measured_performance=dict(
             collection_seconds=collection_seconds,
+            capture_delay_ns={
+                str(q): float(np.percentile(dataset.capture_delay_ns, q))
+                for q in [50, 95, 99, 99.9]
+            }
+            if dataset.capture_delay_ns
+            else None,
+            capture_delay_sample_count=len(dataset.capture_delay_ns),
+            capture_delay_scope=(
+                "Seeded reservoir of valid provider event-to-receive differences; "
+                "clock quality and provider transport included, not our gateway latency."
+            ),
             file_work=profile_feed(path, spec),
             single_row_inference_ns={
                 str(q): float(np.percentile(timings, q)) for q in [50, 95, 99, 99.9]

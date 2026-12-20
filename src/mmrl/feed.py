@@ -10,7 +10,7 @@ import hashlib
 import re
 from collections import Counter, OrderedDict
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from decimal import Decimal, DecimalException
 from functools import lru_cache
@@ -380,7 +380,10 @@ def reconstruct(
         batch.append(event)
         if event.flags & LAST:
             if book.synchronized:
-                yield book.point(event, depth), tuple(batch), book
+                point = book.point(event, depth)
+                if not point.snapshot and any(e.action == "R" for e in batch):
+                    point = replace(point, snapshot=True)
+                yield point, tuple(batch), book
                 state.counts["complete_events"] += 1
             batch.clear()
     if any(pending.values()):
@@ -391,8 +394,13 @@ def reconstruct(
 
 def read_bbo(path: Path, spec: FeedSpec) -> Iterator[dict[str, Any]]:
     with text_file(path) as stream:
-        for row in csv.DictReader(stream):
+        reader = csv.DictReader(stream)
+        if "symbol" not in (reader.fieldnames or []) and spec.instrument_id is None:
+            raise ValueError("Resolve a symbol column or explicitly supply instrument_id.")
+        for row in reader:
             if row.get("symbol", spec.symbol) != spec.symbol or row.get("action") == "T":
+                continue
+            if spec.instrument_id is not None and row["instrument_id"] != spec.instrument_id:
                 continue
             if not int(row["flags"]) & LAST:
                 continue
@@ -416,10 +424,24 @@ def compare_bbo(points: Iterator[BookPoint], reference: Iterator[dict[str, Any]]
     """Join ordered event keys, retaining unmatched rows and every detected difference."""
     counts: Counter[str] = Counter()
     mismatches: list[dict[str, Any]] = []
-    ref = iter(reference)
+
+    def ordered_reference() -> Iterator[dict[str, Any]]:
+        previous: tuple[int, int] | None = None
+        for item in reference:
+            key = (item["event_ns"], item["sequence"])
+            if previous is not None and key < previous:
+                raise ValueError("BBO join requires ordered reference keys.")
+            previous = key
+            yield item
+
+    ref = ordered_reference()
     current = next(ref, None)
+    previous_key: tuple[int, int] | None = None
     for point in points:
         key = (point.event_ns, point.sequence)
+        if previous_key is not None and key < previous_key:
+            raise ValueError("BBO join requires ordered reconstruction keys.")
+        previous_key = key
         while current is not None and (current["event_ns"], current["sequence"]) < key:
             counts["unmatched_reference"] += 1
             current = next(ref, None)

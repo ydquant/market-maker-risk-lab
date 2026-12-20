@@ -12,8 +12,9 @@ continued-market exits, directional/news controls, financing, responsive competi
 impact-aware hedging, options, numerical sensitivity and structural transfer.
 The source is tested; completed cohorts and cloud checks are linked in the
 [run log](../studies/v04_run_log.md). The [blueprint](blueprint.md) is the research
-specification; this matrix records the implementation. Its recorded programme evidence is synthetic. The separate v0.5 empirical
-assessment does not establish a live trading edge.
+specification; this matrix records the implementation. Its recorded programme
+evidence is synthetic. The separate v0.5 empirical assessment does not establish
+a live trading edge.
 
 | Area / ID | Implementation | Evidence and limits |
 |---|---|---|

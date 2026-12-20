@@ -176,7 +176,9 @@ own telemetry or own-fill calibration is available.
 
 The profiler measures actual local parsing, decompression, book reconstruction
 and fitted single-row inference. Snapshot cost, host/Python metadata and timing
-percentiles are retained. This is research implementation throughput, not market
+percentiles are retained. A seeded reservoir also reports valid provider
+event-to-capture differences; those include clock quality and provider transport,
+and are not our own order round trips. This is research implementation throughput, not market
 latency. An institution comparison requires its own unavailable production data.
 
 | Aspect | Evidence delivered | Next acceptance evidence |

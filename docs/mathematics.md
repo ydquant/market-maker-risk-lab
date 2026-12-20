@@ -452,3 +452,72 @@ Student-t inputs, rotation can also change higher joint moments, so the fixed ro
 is part of the stated generator model. Historical paths require historical source.
 Analytical common/contrast-mode and exhaustive Rademacher-noise oracles check the
 root without calling the eigensolver under test.
+
+## Empirical assessment (v0.5)
+
+These models are separate from the synthetic exchange's price and fill laws.
+Let an observed Add complete at capture time $t$, with order side $s\in\{-1,1\}$,
+price $p$, midpoint $m$, FIFO quantity ahead $A$, and touch imbalance $I$.
+The seven inputs are
+
+$$x_t=(I_t,\;a_t-b_t,\;s,\;s(m_t-p),\;\log(1+A_t),\;\sqrt{v_t},\;0).$$
+
+The last input is zero because every landmark is a new post-event observation.
+The variance-rate proxy updates causally using $\Delta t$ in seconds:
+
+$$w=1-e^{-\Delta t/0.05},\qquad
+v_t=(1-w)v_{t-1}+w\frac{(m_t-m_{t-1})^2}{\Delta t}.$$
+
+A logistic model estimates any reported execution by $t+H$, with $H=100$ ms.
+Observed cancellations and repricing remain part of that participant's outcome.
+After the first execution at $\tau\le t+H$, the conditional markout label matures
+at $\tau+H$ and equals $s(m_{\tau+H}-p_\tau)$. Right-censored labels are not zeroes.
+Marks are as of the deadline, rather than a later event's future move. An
+unconditional ridge head separately estimates $m_{t+1s}-m_t$ on the clock grid.
+Training includes only labels with end strictly less than the training cutoff.
+Standardization and constant-reference means use training data alone.
+
+For depth state $b$ and message class $k$, the fitted rate is
+
+$$\widehat\lambda_{bk}=\frac{N_{bk}+\tau_0\bar\lambda_k}{T_b+\tau_0},
+\qquad \bar\lambda_k=\frac{\sum_bN_{bk}}{\sum_bT_b},\quad\tau_0=1\text{ second}.$$
+
+$T_b$ measures observed time in the pre-event state, split exactly at fold
+boundaries. F-associated Cancel quantity is excluded from independent cancellation
+counts. Exponential waits use the current state's total fitted rate. Generated
+cancellations use uniform visible identities; no conditional independence,
+priority distribution or agent-impact realism follows from fitting these rates.
+
+For a replay quote centre with forecast weight $\eta\in\{0,.5,1\}$,
+
+$$c_t=m_t+\eta\operatorname{clip}(m_g+\widehat r_g-m_t,-2,2)
+       -0.15q_t^{\rm observed},$$
+
+where $g$ is the latest available clock forecast, still within its horizon.
+Bid and ask are $\lfloor c_t-1\rfloor$ and $\lceil c_t+1\rceil$. Forecasts before
+the fitted model's cutoff are never made available. This is a fixed research
+benchmark, not an optimal-control or calibrated spread formula.
+
+For actual replay fills $(s_i,p_i,u_i)$, monetary tick value $K$, and final mark
+$m_T$, the independent futures-account oracle is
+
+$$\Pi_T=K\sum_i s_i u_i(m_T-p_i)-\sum_i f_i.$$
+
+The implementation checks this against its futures variation account. Splitting
+$m_T-p_i=(m_{t_i}-p_i)+(m_T-m_{t_i})$ gives execution edge plus holding P&L minus
+fees exactly. Adverse selection is diagnosed through these moves, not charged
+again. Open $q_T$ is marked and explicitly retained, so $\Pi_T$ is not a realised
+liquidation return. Fixed-fill fee sensitivity is $\Pi_T(f)=G_T-f\sum_i u_i$;
+it does not predict policy changes under different fees.
+
+Delayed risk uses observed position plus every locally unresolved buy/sell
+quantity. A pending cancel cannot reduce those bounds. Margin admission also
+reserves adverse pending execution loss at the current delivered mark, including
+fees. This is a current-mark admission check, not a bound on future jump losses.
+
+One-dimensional Wasserstein distances compare individual clock distributions.
+Their units differ (ticks, contracts, imbalance), so no summed score or percentage
+realism is defined. Comparing validation/test distance provides drift context,
+not an acceptance threshold learned from the test set. Independent analytical,
+FIFO-priority, maturity, cancellation-race and signed-trade tests accompany the
+[empirical implementation](empirical.md).

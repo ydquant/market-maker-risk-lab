@@ -5,6 +5,10 @@ on:
     branches: ['work/empirical-v05']
   workflow_dispatch:
 
+concurrency:
+  group: empirical-research-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
