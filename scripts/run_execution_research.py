@@ -166,6 +166,7 @@ def main():
     args = parser.parse_args()
     if args.output.exists() or args.steps <= 40 or args.workers < 1:
         parser.error("Use a new output, positive workers and complete label horizons.")
+    args.output.parent.mkdir(parents=True, exist_ok=True)
     before = source_metadata()
     if args.stage == "develop":
         if not 2 <= args.development_episodes <= 100:

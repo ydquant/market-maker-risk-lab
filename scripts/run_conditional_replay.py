@@ -18,6 +18,8 @@ SECOND = 10**9
 
 
 def run(path, spec, old, fit_end, calibration_end, validation_end, replay_end):
+    if not 0 < fit_end < calibration_end < validation_end < replay_end:
+        raise ValueError("Use chronological fit, calibration, validation and replay boundaries.")
     before = source_metadata()
     digest = file_digest(path)
     if digest != old["input"]["mbo_sha256"] or asdict(spec) != old["specification"]:
@@ -30,6 +32,8 @@ def run(path, spec, old, fit_end, calibration_end, validation_end, replay_end):
     )
     if data.audit.counts["invalid_records"] or data.audit.counts["incomplete_final_events"]:
         raise ValueError("Invalid market events cannot enter the comparison.")
+    if not data.points or replay_end > data.points[-1].recv_ns:
+        raise ValueError("The replay end must be covered by the input feed.")
     model = fit_observational_value(data.probes, fit_end)
     fill_head, value_head = FittedModel.restore(model["fill"]), FittedModel.restore(model["value"])
     forecast_checks = {}
@@ -191,19 +195,24 @@ def main():
     parser.add_argument("--mbo", type=Path, required=True)
     parser.add_argument("--spec", type=Path, required=True)
     parser.add_argument("--legacy-record", type=Path, required=True)
+    parser.add_argument("--fit-end", type=timestamp_ns, default="2025-09-22T06:00:00Z")
+    parser.add_argument("--calibration-end", type=timestamp_ns, default="2025-09-22T08:00:00Z")
+    parser.add_argument("--validation-end", type=timestamp_ns, default="2025-09-22T12:00:00Z")
+    parser.add_argument("--replay-end", type=timestamp_ns, default="2025-09-22T15:59:50Z")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     if args.output.exists():
         parser.error("Use a new output.")
+    args.output.parent.mkdir(parents=True, exist_ok=True)
     spec = FeedSpec(**read_json(args.spec))
     record = run(
         args.mbo,
         spec,
         read_json(args.legacy_record),
-        *[
-            timestamp_ns("2025-09-22T" + s + "Z")
-            for s in ["06:00:00", "08:00:00", "12:00:00", "15:59:50"]
-        ],
+        args.fit_end,
+        args.calibration_end,
+        args.validation_end,
+        args.replay_end,
     )
     write_json(args.output, record)
 

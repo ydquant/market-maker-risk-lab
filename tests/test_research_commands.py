@@ -1,0 +1,100 @@
+"""Fresh-run CLI regressions: output directories must exist before costly research."""
+
+import os
+import runpy
+import subprocess
+import sys
+from pathlib import Path
+
+from mmrl.artifacts import read_json, write_json
+from mmrl.empirical_program import run_empirical
+
+ROOT = Path(__file__).parents[1]
+
+
+def command(script, *arguments):
+    subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / script), *map(str, arguments)],
+        check=True,
+        capture_output=True,
+        text=True,
+        env=dict(os.environ, OPENBLAS_NUM_THREADS="1"),
+    )
+
+
+def test_conditional_cli_writes_new_nested_output_and_keeps_all_rows(tmp_path):
+    fixture = runpy.run_path(str(ROOT / "scripts/make_event_fixture.py"))
+    feed = tmp_path / "feed"
+    spec = fixture["write_fixture"](feed)
+    legacy = run_empirical(
+        feed / "mbo.csv",
+        spec,
+        30 * 10**9,
+        40 * 10**9,
+        probe_stride=1,
+        generated_seconds=3,
+        generated_seeds=(7,),
+    )
+    old = tmp_path / "legacy.json.gz"
+    write_json(old, legacy)
+    out = tmp_path / "new" / "nested" / "conditional.json.gz"
+    assert not out.parent.exists()
+    command(
+        "run_conditional_replay.py",
+        "--mbo",
+        feed / "mbo.csv",
+        "--spec",
+        feed / "feed.json",
+        "--legacy-record",
+        old,
+        "--fit-end",
+        20 * 10**9,
+        "--calibration-end",
+        30 * 10**9,
+        "--validation-end",
+        40 * 10**9,
+        "--replay-end",
+        legacy["protocol"]["replay_end"],
+        "--output",
+        out,
+    )
+    record = read_json(out)
+    assert len(record["legacy_compatibility"]) == 12
+    assert all(record["legacy_compatibility"].values())
+    assert sum(len(p) for fold in record["rows"].values() for p in fold.values()) == 40
+    assert record["empirical_promotion_approved"] is False
+
+
+def test_development_cli_writes_a_new_nested_directory(tmp_path):
+    out = tmp_path / "new" / "nested" / "development.json.gz"
+    command(
+        "run_execution_research.py",
+        "develop",
+        "--steps",
+        100,
+        "--development-episodes",
+        2,
+        "--workers",
+        1,
+        "--output",
+        out,
+    )
+    record = read_json(out)
+    assert record["steps"] == 100
+    assert len(record["menu"]) == 36
+    assert sum(len(rows) for p in record["rows"].values() for rows in p.values()) == 320
+
+
+def test_profile_cli_writes_a_new_nested_directory(tmp_path):
+    out = tmp_path / "new" / "nested" / "profile.json.gz"
+    command(
+        "profile_execution_policy.py",
+        "--input",
+        ROOT / "studies/v07_development.json.gz",
+        "--repeats",
+        100,
+        "--output",
+        out,
+    )
+    record = read_json(out)
+    assert record["measured_calls"] == 100 and record["static_states"] == 9

@@ -53,6 +53,7 @@ jobs:
           uv run python scripts/summarize_audit.py artifacts/v07_audit.json.gz --output artifacts/v07_audit.md
           uv run python scripts/plot_audit.py artifacts/v07_audit.json.gz --output artifacts/v07_audit.svg
       - uses: actions/upload-artifact@v7.0.2
+        if: always()
         with:
           name: ${{ matrix.study }}-v07
           path: artifacts/

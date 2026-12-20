@@ -36,6 +36,7 @@ jobs:
           uv run mmrl empirical --mbo data/raw/databento_sample/mbo.csv.gz --reference-bbo data/raw/databento_sample/mbp-1.csv.gz --spec configs/feeds/es_sample.json --train-end 2025-09-22T08:00:00Z --validation-end 2025-09-22T12:00:00Z --replay-end 2025-09-22T15:59:50Z --output artifacts/v07_empirical.json.gz
           uv run python scripts/summarize_empirical.py artifacts/v07_empirical.json.gz --output artifacts/v07_empirical.md --figure artifacts/v07_empirical.svg
       - uses: actions/upload-artifact@v7.0.2
+        if: always()
         with:
           name: empirical-v07
           path: artifacts/
@@ -58,6 +59,7 @@ jobs:
       - run: uv run mmrl improve --mbo data/raw/databento_sample/mbo.csv.gz --spec configs/feeds/es_sample.json --legacy-record studies/v05_empirical.json.gz --fit-end 2025-09-22T06:00:00Z --calibration-end 2025-09-22T08:00:00Z --validation-end 2025-09-22T12:00:00Z --replay-end 2025-09-22T15:59:50Z --output artifacts/v07_improvement.json.gz
       - run: uv run python scripts/summarize_improvement.py artifacts/v07_improvement.json.gz --output artifacts/v07_improvement.md --figure artifacts/v07_improvement.svg
       - uses: actions/upload-artifact@v7.0.2
+        if: always()
         with:
           name: improvement-v07
           path: artifacts/
@@ -80,6 +82,7 @@ jobs:
       - run: uv run python scripts/run_conditional_replay.py --mbo data/raw/databento_sample/mbo.csv.gz --spec configs/feeds/es_sample.json --legacy-record studies/v05_empirical.json.gz --output artifacts/v07_conditional.json.gz
       - run: uv run python scripts/summarize_execution_research.py --conditional artifacts/v07_conditional.json.gz --output artifacts/v07_conditional.md
       - uses: actions/upload-artifact@v7.0.2
+        if: always()
         with:
           name: conditional-v07
           path: artifacts/
