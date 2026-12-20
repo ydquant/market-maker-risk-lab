@@ -191,6 +191,49 @@ def fit_model(
     )
 
 
+EXECUTION_FEATURES = (
+    "signed_imbalance",
+    "absolute_imbalance",
+    "imbalance_squared",
+    "spread",
+    "distance",
+    "log_ahead",
+    "volatility",
+    "age",
+    "imbalance_distance",
+    "imbalance_queue",
+    "distance_queue",
+    "distance_squared",
+)
+
+
+def execution_features(features: ArrayLike) -> NDArray[np.float64]:
+    """Side-aligned public features, invariant under bid/ask reflection."""
+    x = np.atleast_2d(np.asarray(features, float))
+    if x.ndim != 2 or x.shape[1] != len(FEATURES) or not np.isfinite(x).all():
+        raise ValueError("Execution features require the seven finite public inputs.")
+    imbalance, spread, side, distance, queue, volatility, age = x.T
+    if not np.isin(side, [-1, 1]).all() or np.any(abs(imbalance) > 1):
+        raise ValueError("Use signed sides and bounded imbalance.")
+    signed = side * imbalance
+    return np.column_stack(
+        [
+            signed,
+            abs(imbalance),
+            imbalance**2,
+            spread,
+            distance,
+            queue,
+            volatility,
+            age,
+            signed * distance,
+            signed * queue,
+            distance * queue,
+            distance**2,
+        ]
+    )
+
+
 @dataclass(frozen=True)
 class Forecasts:
     fill: FittedModel
@@ -202,6 +245,7 @@ class Forecasts:
     latency_ensemble: tuple[FittedModel, ...] = ()
     hedge: FittedModel | None = None
     hedge_ensemble: tuple[FittedModel, ...] = ()
+    feature_map: str = "identity"
 
     def __post_init__(self) -> None:
         heads = [
@@ -216,7 +260,9 @@ class Forecasts:
         if self.hedge is not None:
             heads.append(self.hedge)
         if (
-            not self.fill.logistic
+            self.feature_map not in {"identity", "execution"}
+            or (self.feature_map == "execution" and len(self.fill.mean) != len(EXECUTION_FEATURES))
+            or not self.fill.logistic
             or self.markout.logistic
             or not np.isfinite(self.horizon_seconds)
             or self.horizon_seconds <= 0
@@ -236,11 +282,19 @@ class Forecasts:
             tuple(FittedModel.restore(m) for m in record.get("latency_ensemble", [])),
             None if record.get("hedge") is None else FittedModel.restore(record["hedge"]),
             tuple(FittedModel.restore(m) for m in record.get("hedge_ensemble", [])),
+            str(record.get("feature_map", "identity")),
         )
 
     def record(self) -> dict[str, object]:
         return {
-            "feature_names": list(FEATURES) if len(self.fill.mean) == len(FEATURES) else None,
+            **({"feature_map": self.feature_map} if self.feature_map != "identity" else {}),
+            "feature_names": (
+                list(EXECUTION_FEATURES)
+                if self.feature_map == "execution"
+                else list(FEATURES)
+                if len(self.fill.mean) == len(FEATURES)
+                else None
+            ),
             "horizon_seconds": self.horizon_seconds,
             "fill": self.fill.record(),
             "markout": self.markout.record(),
@@ -252,6 +306,13 @@ class Forecasts:
             "hedge_ensemble": [m.record() for m in self.hedge_ensemble],
         }
 
+    def inputs(self, features: ArrayLike) -> NDArray[np.float64]:
+        return (
+            execution_features(features)
+            if self.feature_map == "execution"
+            else np.atleast_2d(np.asarray(features, float))
+        )
+
     def auxiliary_errors(self, features: ArrayLike) -> NDArray[np.float64]:
         x = np.atleast_2d(np.asarray(features, float))
         hedge_x = x.copy()
@@ -261,6 +322,7 @@ class Forecasts:
             hedge_x[:, 2] *= -1
             hedge_x[:, 3] = -(hedge_x[:, 1] / 2 + 10)
             hedge_x[:, 4] = 0
+        x, hedge_x = self.inputs(x), self.inputs(hedge_x)
         columns = []
         for model, ensemble, inputs in [
             (self.latency, self.latency_ensemble, x),
@@ -276,7 +338,7 @@ class Forecasts:
 
     def predict_actions(self, features: ArrayLike) -> NDArray[np.float64]:
         """Batch probability, signed markout, price disagreement and fill disagreement."""
-        x = np.atleast_2d(np.asarray(features, float))
+        x = self.inputs(features)
         price_error = (
             np.std([m.predict(x) for m in self.ensemble], axis=0)
             if self.ensemble
@@ -292,6 +354,7 @@ class Forecasts:
         )
 
     def fill_uncertainty(self, features: ArrayLike) -> float:
+        features = self.inputs(features)
         return (
             float(np.std([float(m.predict(features)[0]) for m in self.fill_ensemble]))
             if self.fill_ensemble
@@ -299,6 +362,7 @@ class Forecasts:
         )
 
     def estimate(self, features: ArrayLike) -> tuple[float, float, float]:
+        features = self.inputs(features)
         probability = float(self.fill.predict(features)[0])
         markout = float(self.markout.predict(features)[0])
         predictions = [float(model.predict(features)[0]) for model in self.ensemble]

@@ -2,7 +2,8 @@ name: Empirical sample assessment
 
 on:
   push:
-    branches: ['work/loss-models-v06']
+    branches: ['work/execution-value-v07']
+    paths: ['src/**', 'scripts/**', 'configs/**', 'pyproject.toml', 'uv.lock', '.github/workflows/empirical.yml']
   workflow_dispatch:
 
 concurrency:
@@ -32,11 +33,11 @@ jobs:
           uv run python scripts/fetch_public_sample.py --schema mbp-1 --expected-sha256 f004bc5d677837e05363fe294384d23723d82e505331325936c8b3144a34b252
       - name: Run chronological assessment
         run: |
-          uv run mmrl empirical --mbo data/raw/databento_sample/mbo.csv.gz --reference-bbo data/raw/databento_sample/mbp-1.csv.gz --spec configs/feeds/es_sample.json --train-end 2025-09-22T08:00:00Z --validation-end 2025-09-22T12:00:00Z --replay-end 2025-09-22T15:59:50Z --output artifacts/v06_empirical.json.gz
-          uv run python scripts/summarize_empirical.py artifacts/v06_empirical.json.gz --output artifacts/v06_empirical.md --figure artifacts/v06_empirical.svg
+          uv run mmrl empirical --mbo data/raw/databento_sample/mbo.csv.gz --reference-bbo data/raw/databento_sample/mbp-1.csv.gz --spec configs/feeds/es_sample.json --train-end 2025-09-22T08:00:00Z --validation-end 2025-09-22T12:00:00Z --replay-end 2025-09-22T15:59:50Z --output artifacts/v07_empirical.json.gz
+          uv run python scripts/summarize_empirical.py artifacts/v07_empirical.json.gz --output artifacts/v07_empirical.md --figure artifacts/v07_empirical.svg
       - uses: actions/upload-artifact@v7.0.2
         with:
-          name: empirical-v06
+          name: empirical-v07
           path: artifacts/
           retention-days: 30
 
@@ -54,10 +55,32 @@ jobs:
           enable-cache: true
       - run: uv sync --frozen --extra dev --extra plots
       - run: uv run python scripts/fetch_public_sample.py --schema mbo --expected-sha256 78583fb4f708f763b95f77cae4f84fdb9a9f823e6c46334b5332fb6828f450b4
-      - run: uv run mmrl improve --mbo data/raw/databento_sample/mbo.csv.gz --spec configs/feeds/es_sample.json --legacy-record studies/v05_empirical.json.gz --fit-end 2025-09-22T06:00:00Z --calibration-end 2025-09-22T08:00:00Z --validation-end 2025-09-22T12:00:00Z --replay-end 2025-09-22T15:59:50Z --output artifacts/v06_improvement.json.gz
-      - run: uv run python scripts/summarize_improvement.py artifacts/v06_improvement.json.gz --output artifacts/v06_improvement.md --figure artifacts/v06_improvement.svg
+      - run: uv run mmrl improve --mbo data/raw/databento_sample/mbo.csv.gz --spec configs/feeds/es_sample.json --legacy-record studies/v05_empirical.json.gz --fit-end 2025-09-22T06:00:00Z --calibration-end 2025-09-22T08:00:00Z --validation-end 2025-09-22T12:00:00Z --replay-end 2025-09-22T15:59:50Z --output artifacts/v07_improvement.json.gz
+      - run: uv run python scripts/summarize_improvement.py artifacts/v07_improvement.json.gz --output artifacts/v07_improvement.md --figure artifacts/v07_improvement.svg
       - uses: actions/upload-artifact@v7.0.2
         with:
-          name: improvement-v06
+          name: improvement-v07
+          path: artifacts/
+          retention-days: 30
+
+  conditional:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      OPENBLAS_NUM_THREADS: 1
+      OMP_NUM_THREADS: 1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          python-version: '3.12'
+          enable-cache: true
+      - run: uv sync --frozen --extra dev --extra plots
+      - run: uv run python scripts/fetch_public_sample.py --schema mbo --expected-sha256 78583fb4f708f763b95f77cae4f84fdb9a9f823e6c46334b5332fb6828f450b4
+      - run: uv run python scripts/run_conditional_replay.py --mbo data/raw/databento_sample/mbo.csv.gz --spec configs/feeds/es_sample.json --legacy-record studies/v05_empirical.json.gz --output artifacts/v07_conditional.json.gz
+      - run: uv run python scripts/summarize_execution_research.py --conditional artifacts/v07_conditional.json.gz --output artifacts/v07_conditional.md
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: conditional-v07
           path: artifacts/
           retention-days: 30

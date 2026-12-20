@@ -1,5 +1,48 @@
 # Mathematical conventions
 
+## Side-aligned execution value
+
+The v0.7 feature map includes sI, where s is order side and I is public queue
+imbalance. Separate linear terms in s and I cannot express their interaction.
+Book reflection maps (s,I) to (−s,−I), preserving sI and the model's other
+side-aligned inputs. All standardisation uses training observations only.
+
+For independent Bernoulli buy/sell indicators B and S with probabilities p_b and
+p_s, the exact expected quadratic inventory increment is
+
+\[
+E[(q+B-S)^2-q^2]
+=p_b(2q+1)+p_s(1-2q)-2p_bp_s.
+\]
+
+If each conditional signed markout μ already includes fill-price edge, expected
+one-unit quote utility in ticks is
+
+\[
+U=p_b(\mu_b-f)+p_s(\mu_s-f)
+-\frac{\gamma}{2}\{p_b(2q+1)+p_s(1-2q)-2p_bp_s\}.
+\]
+
+This equality is independently checked by enumerating the four fill outcomes.
+Actual buy/sell fills need not be independent; the product p_b p_s is a modelling
+assumption, not a measured fact. The historical controller uses this convention.
+Synthetic probe targets instead exclude quote edge, so their quoter adds the
+edge once. The two target conventions are explicitly separated.
+
+The optional state-sensitive synthetic risk coefficient is
+
+\[
+\gamma(v)=0.01+0.09\frac{v}{v+a^2},
+\]
+
+where v is delivered variance and a is a positive training-derived volatility
+anchor. It stays between 0.01 and 0.1 and never uses latent future volatility.
+The declared holdout intervals resample complete paired sessions and apply a
+Bonferroni correction across every predeclared comparison. They are approximate
+bootstrap intervals, not a proof of empirical trading profitability or tail safety.
+
+## Units and accounting
+
 Prices are integer ticks and each instrument has a positive integer `tick_cents`.
 Quantities are whole units. A fill sign is +1 for our buy and -1 for our sell.
 Positive fees cost money; negative fees are rebates. Midpoint equity uses exact

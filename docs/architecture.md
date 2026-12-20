@@ -1,5 +1,10 @@
 # How a run works
 
+`execution_value.py` implements the optional side-aligned heads, delivered-volatility
+risk quoter and historical total-markout controller. `policy_validation.py` ranks
+complete development sessions and evaluates a frozen controller with simultaneous
+paired-session intervals. These reuse the existing exchange and accounting.
+
 The exchange sees the true book. The strategy receives immutable snapshots after
 feed delay. New orders and cancellations arrive after separate transport delays;
 fill and order reports reach the strategy later. All strategies share the same

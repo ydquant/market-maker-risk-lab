@@ -2,6 +2,7 @@
 
 - [Quick start](quickstart.md): install, run, replay and test.
 - [ES loss investigation](loss_improvement.md): full attribution, model changes and failed economic validation.
+- [Execution-conditioned models](execution_value.md): side-aligned features, quote value and frozen session validation.
 - [Completion matrix](status.md): implemented features and research limits.
 - [Architecture](architecture.md): state, orders, models and module map.
 - [Mathematics](mathematics.md): units, derivations and conditional assumptions.
