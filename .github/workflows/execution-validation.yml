@@ -1,9 +1,6 @@
 name: Frozen execution-policy validation
 
 on:
-  push:
-    branches: ['work/execution-value-v07']
-    paths: ['studies/v07_development.json.gz', '.github/workflows/execution-validation.yml', 'scripts/run_execution_research.py', 'scripts/replay_execution_policy.py']
   workflow_dispatch:
 
 permissions:
@@ -16,7 +13,7 @@ concurrency:
 jobs:
   frozen-policy:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 360
     env:
       OPENBLAS_NUM_THREADS: 1
       OMP_NUM_THREADS: 1

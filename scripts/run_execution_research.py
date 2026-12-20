@@ -1,6 +1,7 @@
 """Develop a fixed model menu, then evaluate one frozen choice on new session seeds."""
 
 import argparse
+import json
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict, replace
 from pathlib import Path
@@ -38,6 +39,18 @@ MENU.update(
 MENU.update(
     {"deployment_" + name: dict(spec, deployment=True) for name, spec in list(MENU.items())}
 )
+
+
+def write_research_record(path, record):
+    """Keep scientific scalar types at the JSON boundary, without changing their values."""
+
+    def scalar(value):
+        if isinstance(value, np.generic):
+            return value.item()
+        raise TypeError(f"Unsupported research value: {type(value).__name__}")
+
+    native = json.loads(json.dumps(record, default=scalar, allow_nan=False))
+    write_json(path, native)
 
 
 def episode(task):
@@ -220,15 +233,23 @@ def main():
                 frozen_selection=frozen["selection"],
                 models=models,
                 rows=rows,
-                validation=validate_frozen(rows, selected),
                 holdout_seeds=frozen["holdout_seeds"],
                 frozen_development_sha256=frozen_digest,
             )
+            if (
+                source_metadata()["package_source_sha256"] != before["package_source_sha256"]
+                or file_digest(args.frozen) != frozen_digest
+            ):
+                raise ValueError("Package source or frozen input changed during evaluation.")
+            checkpoint = args.output.with_name(args.output.stem + "-episodes.json.gz")
+            write_research_record(checkpoint, record)
+            print(f"Saved complete episode checkpoint: {checkpoint}", flush=True)
+            record["validation"] = validate_frozen(rows, selected)
         if file_digest(args.frozen) != frozen_digest:
             raise ValueError("The frozen development record changed during evaluation.")
     if source_metadata()["package_source_sha256"] != before["package_source_sha256"]:
         raise ValueError("Package source changed during the recorded run.")
-    write_json(args.output, record)
+    write_research_record(args.output, record)
     print(args.output, flush=True)
 
 
