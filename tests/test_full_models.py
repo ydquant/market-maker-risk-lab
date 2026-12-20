@@ -439,3 +439,54 @@ def test_active_order_index_matches_slow_oracle(size, steps):
     exchange.submit("t", "t", "A", Side.SELL, 99, size, steps, ioc=True)
     expected = [o.order_id for o in exchange.orders.values() if o.remaining and o.status == "live"]
     assert [o.order_id for o in exchange.live("A")] == expected
+
+
+@pytest.mark.parametrize("n,rho", [(1, -1), (2, -1), (2, 0.5), (3, -0.5), (3, 0), (5, 0.8), (5, 1)])
+def test_correlation_root_has_exact_common_and_orthogonal_modes(n, rho):
+    from itertools import product
+
+    from mmrl.markets import equicorrelation_root
+
+    root = equicorrelation_root(n, rho)
+    signs = np.asarray(list(product([-1, 1], repeat=n)), dtype=float)
+    transformed = signs @ root.T
+    covariance = transformed.T @ transformed / len(signs)
+    expected = np.full((n, n), rho)
+    np.fill_diagonal(expected, 1)
+    np.testing.assert_allclose(covariance, expected, atol=1e-14)
+    np.testing.assert_allclose(root, root.T, atol=0)
+    common = np.ones(n)
+    np.testing.assert_allclose(root @ common, np.sqrt(1 + (n - 1) * rho) * common, atol=1e-14)
+    if n > 1:
+        contrast = np.eye(n)[0] - np.eye(n)[1]
+        np.testing.assert_allclose(root @ contrast, np.sqrt(1 - rho) * contrast, atol=1e-14)
+    for bad_n, bad_rho in [(0, 0), (2, -1.01), (3, -0.51), (2, float("nan")), (2, 1.01)]:
+        with pytest.raises(ValueError):
+            equicorrelation_root(bad_n, bad_rho)
+
+
+def test_seeded_paths_and_portfolio_scenarios_do_not_depend_on_eigenvector_choices(monkeypatch):
+    from mmrl.derivatives import options_example
+
+    def no_eigenbasis(*args, **kwargs):
+        raise AssertionError("A repeated-eigenvalue basis must not define seeded scenarios.")
+
+    monkeypatch.setattr(np.linalg, "eigh", no_eigenbasis)
+    generate_path(170, 30, 5, 0.8, "jump")
+    config = Config(
+        seed=170,
+        steps=30,
+        symbols=("A", "B", "C"),
+        correlation=0.5,
+        coordinated=True,
+        scenario_allocation=True,
+        policy="optimal",
+    )
+    first, second = Simulation(config).run(), Simulation(config).run()
+    assert first.orders == second.orders and first.metrics == second.metrics
+    first_option, second_option = (
+        options_example(940000, 30).run(),
+        options_example(940000, 30).run(),
+    )
+    assert first_option.orders == second_option.orders
+    assert first_option.metrics == second_option.metrics

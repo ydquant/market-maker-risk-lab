@@ -108,7 +108,7 @@ text += (
     "R01/R04/R05 reference scores below are separate controlled checks; their trading rows "
     "use actual exchange P&L in the table. R02 preserves factor marginals under a circular "
     "depth shift; both coupling variants "
-    "and their trading rows are in the JSON. R03 in v0.3 fits price, fill, latency and "
+    "and their trading rows are in the JSON. R03 fits price, fill, latency and "
     "conditional hedge-cost heads. See the "
     "[experiment definitions](../docs/experiments.md).\n\n"
     "## Forecasts and reproduction\n\n"

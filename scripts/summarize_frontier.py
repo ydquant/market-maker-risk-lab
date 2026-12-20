@@ -5,6 +5,7 @@ from pathlib import Path
 from statistics import mean
 
 from mmrl.artifacts import read_json
+from mmrl.evaluation import expected_shortfall
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("input", type=Path)
@@ -67,19 +68,40 @@ text += (
     "The complete fixed spread/size grid is retained. It is not an evaluation-selected "
     "production policy. Quoting obligations are measured and breached rather than overriding "
     "hard risk limits. Declared announcement windows can be exempt.\n\n"
+    "| Operating point | Mean cash P&L | Mean economic P&L | "
+    "Capital cent-seconds | Service | Breach fraction |\n"
+    "|---|---:|---:|---:|---:|---:|\n"
+)
+for name, rows in studies["f05"]["descriptive_frontier"]["evaluation"]["rows"].items():
+    metrics = [r["metrics"] for r in rows]
+    values = [
+        mean(m[key] for m in metrics)
+        for key in [
+            "net_pnl_cents",
+            "economic_pnl_cents",
+            "capital_cent_seconds",
+            "two_sided_service_fraction",
+            "obligation_breached",
+        ]
+    ]
+    text += f"| {name} | " + " | ".join(f"{v:.3f}" for v in values) + " |\n"
+text += (
+    "\n"
     "## Options and correlated exposures\n\n"
     f"Training-selected joint hedge aversion: {studies['f08']['selected_risk_aversion']}. "
     "Selection minimises training mean loss plus half ES90; it is not deep RL. "
     "European cash-settled options share the underlying, finite exchange and capital account. "
     "The CRR American valuation and explicit physical exercise/assignment functions have "
     "separate correctness tests; this cohort does not simulate an American exercise game.\n\n"
-    "| Policy | Mean net cents | Mean fees | Hedge units | Max drawdown | Greek rejections |\n"
-    "|---|---:|---:|---:|---:|---:|\n"
+    "| Policy | Mean net cents | Loss ES97.5 | Mean fees | Hedge-tagged units | "
+    "Max drawdown | Greek rejections |\n"
+    "|---|---:|---:|---:|---:|---:|---:|\n"
 )
 for name, rows in studies["f08"]["rows"].items():
     metrics = [r["metrics"] for r in rows]
     text += (
         f"| {name} | {mean(m['net_pnl_cents'] for m in metrics):.3f} | "
+        f"{expected_shortfall([-m['net_pnl_cents'] for m in metrics]):.3f} | "
         f"{mean(m['fees_cents'] for m in metrics):.3f} | "
         f"{mean(m['hedged_units'] for m in metrics):.3f} | "
         f"{mean(m['maximum_drawdown_cents'] for m in metrics):.3f} | "
@@ -119,7 +141,9 @@ text += (
     "Greeks use delivered spot and a declared nominal volatility estimate for admission. News and "
     "volatility misspecification can change sensitivities after admission. Pretrade Greek "
     "boxes include pending buy/sell extremes; they are not a guarantee against jump losses. "
-    "The full Greek history, fees, contracts, frozen selection and residuals are saved.\n\n"
+    "The full Greek history, fees, contracts, frozen selection and residuals are saved. "
+    "Hedge-tagged units include the common paid inventory-challenge interventions, "
+    "including in the no-active-hedge control.\n\n"
     "## Numerical sensitivity and independent market structures\n\n"
     "F04 compares repeated, scalar, reversed-batch and actual float32 model-head inference. "
     "Full quote paths, fill/order hashes, complete metrics and near-tie margins are saved. "
@@ -137,13 +161,44 @@ for mode in ["batch_repeat", "scalar", "reversed", "float32"]:
     )
 learning = studies["f09"]["controlled_q_learning"]
 text += (
-    "\nF01 retains spread/depth/imbalance, order-message intervals, return tails, volatility "
+    "\n## Distribution and intervention diagnostics\n\n"
+    "F01 retains spread/depth/imbalance, order-message intervals, return tails, volatility "
     "clustering and trade-sign statistics. Visible/blind intervention paths retain both signs. "
     "A specified linear impact kernel is a declared mechanism, not emergent empirical realism. "
-    "No LOB-Bench score or agreement with real ES/NQ events is asserted.\n\n"
+    "No LOB-Bench score or agreement with real ES/NQ events is asserted. The following "
+    "means weight each retained observation equally, rather than weighting episode means equally. "
+    "Markouts are per unit, per fill record; unavailable end horizons remain censored.\n\n"
+    "| Generator | Spread ticks | Visible depth units | Message gap ns | "
+    "20 ms markout cents | Markout records |\n"
+    "|---|---:|---:|---:|---:|---:|\n"
+)
+for name, generator in studies["f01"]["generators"].items():
+    diagnostics = generator["diagnostics"]
+    groups = [[d[key] for d in diagnostics] for key in ["spread", "depth", "message_gap_ns"]]
+    groups.append([d["fill_markouts"]["20"]["per_unit_cents"] for d in diagnostics])
+    counts = [sum(s["count"] for s in group) for group in groups]
+    means = [
+        sum(s["count"] * s["mean"] for s in group) / max(n, 1)
+        for group, n in zip(groups, counts, strict=True)
+    ]
+    text += f"| {name} | " + " | ".join(f"{v:.3f}" for v in means) + f" | {counts[-1]} |\n"
+text += (
+    "\n## Structural transfer and controlled learning\n\n"
     "F09 trains spread selection separately under diffusion, queue-conditioned Poisson "
     "price events and self-exciting signed events, then evaluates every source/target pair. "
-    "Training scores and all transfer rows are saved, including ranking failures.\n\n"
+    "Training scores and all transfer rows are saved, including ranking failures. "
+    "Each cell below is mean net account cents on the target generator; it is not "
+    "a return normalised for exposure or service.\n\n"
+    "| Training generator | Target generator | Selected half-spread ticks | Mean net cents |\n"
+    "|---|---|---:|---:|\n"
+)
+for source, targets in studies["f09"]["transfer"].items():
+    for target, rows in targets.items():
+        distance = rows[0]["config"]["quote_distance"]
+        value = mean(r["metrics"]["net_pnl_cents"] for r in rows)
+        text += f"| {source} | {target} | {distance:.1f} | {value:.3f} |\n"
+text += (
+    "\n"
     f"Controlled finite-MDP Q learning: optimal utility {learning['optimal_value']:.6f}; "
     f"learned utility {learning['learned_value']:.6f}; exact regret "
     f"{learning['exact_regret']:.6f}, after {learning['updates']} generative training queries. "

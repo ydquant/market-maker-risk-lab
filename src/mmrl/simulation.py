@@ -26,7 +26,7 @@ from mmrl.evaluation import maximum_drawdown
 from mmrl.exchange import Exchange
 from mmrl.forecasting import CausalFeatures, TradeIntensity
 from mmrl.integrated import RecoveryTracker, ResearchControls, exit_features
-from mmrl.markets import generate_path
+from mmrl.markets import equicorrelation_root, generate_path
 from mmrl.microstructure import CostAccrual, DirectionSignal, FlowState, LinearImpact, QuoteBelief
 from mmrl.models import avellaneda_stoikov, inventory_hjb
 from mmrl.portfolio import PortfolioAction, allocate_actions
@@ -1031,10 +1031,7 @@ class Simulation:
         elif len(c.symbols) == 2:
             shock[1] = c.correlation * shock[0] + math.sqrt(1 - c.correlation**2) * shock[1]
         elif len(c.symbols) > 2:
-            matrix = np.full((len(c.symbols), len(c.symbols)), c.correlation)
-            np.fill_diagonal(matrix, 1)
-            vals, vectors = np.linalg.eigh(matrix)
-            shock = vectors @ (np.sqrt(np.maximum(vals, 0)) * shock)
+            shock = equicorrelation_root(len(c.symbols), c.correlation) @ shock
         self.advance_fair_values(step, shock)
         if step % c.refresh_period_steps == 0 or self.path is not None:
             for symbol, fundamental in zip(c.symbols, self.fundamental, strict=True):
@@ -1580,10 +1577,7 @@ class Simulation:
         lower = np.array([self.risk.extremes(s)[0] for s in c.symbols]) * unit
         upper = np.array([self.risk.extremes(s)[1] for s in c.symbols]) * unit
         menus = []
-        covariance = np.full((n, n), c.correlation)
-        np.fill_diagonal(covariance, 1)
-        eigenvalues, vectors = np.linalg.eigh(covariance)
-        root = vectors @ np.diag(np.sqrt(np.maximum(eigenvalues, 0)))
+        root = equicorrelation_root(n, c.correlation)
         normal = np.random.default_rng(42).normal(size=(24, n)) @ root.T
         basis = 3 * np.eye(n)
         joint = np.concatenate(

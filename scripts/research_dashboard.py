@@ -21,7 +21,8 @@ th,td{padding:9px;border-bottom:1px solid #354350;text-align:right}th:first-chil
 td:first-child{text-align:left}.scroll{overflow:auto;max-height:420px}a{color:#e0a177}
 code{overflow-wrap:anywhere}button{cursor:pointer}section[hidden]{display:none}
 </style><main><h1>Market Maker Risk Lab</h1>
-<p>Synthetic research · v0.3 · account money in cents · all recorded evaluation seeds retained.
+<p>Synthetic research · <span id="version"></span> · account money in cents ·
+all recorded evaluation seeds retained.
 These short sessions do not establish live profitability or daily tail safety.</p>
 <nav id="navigation"></nav>
 <section id="overview"><h2>Study comparisons</h2><label for="study">Study</label>
@@ -31,7 +32,8 @@ These short sessions do not establish live profitability or daily tail safety.</
 Bootstrap intervals are exploratory; participation is not matched automatically.</p>
 <div class="scroll"><table id="rows"></table></div></section>
 <section id="components" hidden><h2>P&L attribution</h2>
-<p>For the selected study: holding + maker edge + hedge edge + exit edge − fees = net P&L.
+<p>For the selected study: holding + maker/hedge/exit edge − fees − net financing
+− block impact = cash P&L.
 Values are episode means in cents. Marked residuals are still inventory, not realised exits.</p>
 <div class="scroll"><table id="parts"></table></div></section>
 <section id="service" hidden><h2>Liquidity and outstanding risk</h2>
@@ -62,6 +64,7 @@ Repository and model assumptions</a>.</p>
 </main><script>
 const data = __PAYLOAD__;
 const $ = id => document.getElementById(id);
+$('version').textContent='v'+data.provenance.version;
 const avg = rows => rows.reduce((a,b)=>a+b,0)/rows.length;
 const fmt = value => typeof value === 'number' ? value.toFixed(3) : String(value);
 function table(id, headings, rows) {
@@ -114,12 +117,15 @@ function update(){
   table('rows',['Seed','Baseline cents','Candidate cents','Difference cents'],
     a.map((r,i)=>[r.seed,r.net_pnl_cents,b[i].net_pnl_cents,b[i].net_pnl_cents-r.net_pnl_cents]));
   const monetary=['holding_pnl_cents','maker_edge_cents','hedge_edge_cents','exit_edge_cents',
-    'fees_cents','net_pnl_cents'];
+    'fees_cents','financing_cost_cents','impact_cost_cents','net_pnl_cents',
+    'accrual_remainder_cents','capital_opportunity_cost_cents','economic_pnl_cents'];
   const service=['filled_units','messages','inventory_unit_seconds','peak_inventory',
-    'quoted_notional_cent_seconds','residual_inventory','research_rejections','hedged_units'];
-  table('parts',['Metric','Baseline mean','Candidate mean'],monetary.map(key=>
+    'quoted_notional_cent_seconds','residual_inventory','research_rejections','hedged_units',
+    'two_sided_service_fraction','obligation_breached','capital_cent_seconds'];
+  const available=keys=>keys.filter(key=>[...a,...b].every(r=>Object.hasOwn(r,key)));
+  table('parts',['Metric','Baseline mean','Candidate mean'],available(monetary).map(key=>
     [key,avg(a.map(r=>r[key])),avg(b.map(r=>r[key]))]));
-  table('activity',['Metric','Baseline mean','Candidate mean'],service.map(key=>
+  table('activity',['Metric','Baseline mean','Candidate mean'],available(service).map(key=>
     [key,avg(a.map(r=>r[key])),avg(b.map(r=>r[key]))]));
 }
 $('study').onchange=update;

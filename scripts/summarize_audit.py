@@ -15,7 +15,7 @@ if args.output.exists():
     parser.error("Choose a new report output.")
 r = read_json(args.input)
 text = (
-    "# Simulator economics audit — v0.3\n\n"
+    f"# Simulator economics audit — v{r['provenance']['version']}\n\n"
     f"Full paired audit: {len(r['seeds'])} seeds, {r['steps']} one-millisecond world steps "
     "per episode plus delayed exits/reports. Money is in cents, one cent per tick/unit. "
     f"[All rows, configurations and provenance]({args.input.name}).\n\n"

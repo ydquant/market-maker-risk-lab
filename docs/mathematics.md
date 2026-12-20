@@ -435,3 +435,20 @@ The reported residual is exact holding P&L minus these Taylor terms. It includes
 settlement, discrete book marks, intervening fills, higher-order terms and jumps.
 Sampled actual Greek exposures are diagnostic output for every policy; they are
 never fed back to the strategy's delivered-state risk checks.
+
+## A fixed correlation root
+
+For the equicorrelation matrix $C=(1-\rho)I+\rho\mathbf1\mathbf1^T$, let
+$P=\mathbf1\mathbf1^T/n$. Its unique symmetric positive-semidefinite root is
+
+$$C^{1/2}=\sqrt{1-\rho}(I-P)+\sqrt{1+(n-1)\rho}P.$$
+
+This covers both singular correlation boundaries. Independent mean-zero unit-variance
+noise transformed by this root has covariance $C$. It fixes the orientation of
+seeded shocks and finite portfolio scenarios. A numerical eigensolver may choose
+different bases inside the repeated-eigenvalue subspace, even for the same matrix.
+Those bases have equal covariance but different seeded paths. For independent
+Student-t inputs, rotation can also change higher joint moments, so the fixed root
+is part of the stated generator model. Historical paths require historical source.
+Analytical common/contrast-mode and exhaustive Rademacher-noise oracles check the
+root without calling the eigensolver under test.

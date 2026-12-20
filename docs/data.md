@@ -15,9 +15,10 @@ matching and stale marks change realised return correlation. Displayed quotes li
 random lifetimes and aggressive orders consume finite visible depth.
 
 These mechanisms produce harder tests than guaranteed price-touch fills, but their
-parameters have not been estimated from a venue. They omit strategic competitor
-learning, real order-entry throttles, hidden liquidity, auctions and actual queue
-cancellation rank. Correlation is a generator parameter, not a historical estimate.
+parameters have not been estimated from a venue. These base families omit real
+order-entry throttles, hidden liquidity, auctions and actual queue cancellation
+rank. The optional v0.4 noisy competitor is a specified quote-response rule; it
+does not supply an empirically estimated strategic equilibrium. Correlation is a generator parameter, not a historical estimate.
 For dependence ablation, a circular depth shift preserves empirical marginals and
 circular persistence; it does not prove statistical independence from delay.
 
@@ -127,3 +128,9 @@ clock does not silently interpret a step count as milliseconds. Scheduled option
 expiry rejects arrivals at/after maturity, cancels remaining quotes and sends
 settlement through the ordered own-report stream. Unexpired contracts remain
 tradable and are not exercised early by terminal liquidation.
+
+The covariance transform has a fixed symmetric PSD root, including singular
+equicorrelation boundaries. Seeded paths no longer depend on arbitrary LAPACK
+eigenvector signs or rotations. This change also fixes the finite portfolio
+scenario orientation. It does not certify bitwise invariance on every hardware
+stack; cross-environment replay and the recorded numerical controls remain required.
