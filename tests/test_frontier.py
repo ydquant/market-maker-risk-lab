@@ -144,3 +144,74 @@ def test_parallel_frontier_pool_preserves_all_rows_and_recomputes_paired_statist
     bad["provenance"]["version"] = "bad"
     with pytest.raises(AssertionError):
         module.pool_frontier([programme, bad])
+
+
+def test_frontier_summary_and_frozen_options_replay_are_reviewable(programme, tmp_path):
+    import subprocess
+    import sys
+
+    root = Path(__file__).resolve().parents[1]
+    source = tmp_path / "frontier.json.gz"
+    write_json(source, programme)
+    output, figure = tmp_path / "frontier.md", tmp_path / "frontier.svg"
+    subprocess.run(
+        [
+            sys.executable,
+            str(root / "scripts/summarize_frontier.py"),
+            str(source),
+            "--output",
+            str(output),
+            "--figure",
+            str(figure),
+        ],
+        check=True,
+    )
+    text = output.read_text()
+    assert "F02" in text and "F07" in text and "Residual" in text
+    assert "RMS delta" in text and "not emergent empirical realism" in text
+    assert figure.stat().st_size > 1000
+    replay = tmp_path / "replay"
+    subprocess.run(
+        [
+            sys.executable,
+            str(root / "scripts/replay_frontier.py"),
+            str(source),
+            "--study",
+            "f08",
+            "--policy",
+            "joint",
+            "--output",
+            str(replay),
+        ],
+        check=True,
+    )
+    assert (
+        read_json(replay / "metrics.json")
+        == programme["studies"]["f08"]["rows"]["joint"][0]["metrics"]
+    )
+    assert (replay / "market_events.json").exists()
+
+
+def test_fresh_process_thread_comparison_checks_full_quote_and_fill_paths(programme, tmp_path):
+    import subprocess
+    import sys
+
+    root = Path(__file__).resolve().parents[1]
+    source, output = tmp_path / "frontier.json.gz", tmp_path / "threads.json.gz"
+    write_json(source, programme)
+    subprocess.run(
+        [
+            sys.executable,
+            str(root / "scripts/check_thread_consistency.py"),
+            str(source),
+            "--output",
+            str(output),
+        ],
+        check=True,
+    )
+    result = read_json(output)
+    assert set(result["threads"]) == {"1", "2"}
+    assert len(result["comparisons"]) == 15
+    assert all(
+        "quote_path_equal" in row and "fill_path_equal" in row for row in result["comparisons"]
+    )

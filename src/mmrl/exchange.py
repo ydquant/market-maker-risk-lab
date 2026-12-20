@@ -12,6 +12,7 @@ class Exchange:
             raise ValueError("Unknown matching rule.")
         self.matching = matching
         self.halted = False
+        self.expired: set[str] = set()
         self.instruments = {i.symbol: i for i in instruments}
         if not instruments or len(self.instruments) != len(instruments):
             raise ValueError("Instrument names must be nonempty and unique.")
@@ -108,7 +109,11 @@ class Exchange:
             order_id, owner, symbol, side, price, quantity, quantity, time, self._sequence
         )
         self.orders[order_id] = order
-        if self.halted or (post_only and opposite and side * (price - opposite[0].price) >= 0):
+        if (
+            self.halted
+            or symbol in self.expired
+            or (post_only and opposite and side * (price - opposite[0].price) >= 0)
+        ):
             order.status = Status.REJECTED
             return order, []
         fills = []

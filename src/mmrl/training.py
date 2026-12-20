@@ -164,6 +164,11 @@ def probe_config(seed: int, steps: int, family: str, template: Config | None = N
         base,
         tick_values=ticks,
         fee_values=fees,
+        background_sizes=(
+            tuple(base.background_sizes[min(i, len(base.background_sizes) - 1)] for i in [0, 1, 1])
+            if base.background_sizes
+            else ()
+        ),
         joint_hedge_impact=False,
         news_steps=tuple(t for t in base.news_steps if t < steps),
         interventions=(),
@@ -301,6 +306,7 @@ def calibrate(
             policy="none",
             hedge_probes=False,
             symbols=("A",),
+            background_sizes=(),
             tick_values=()
             if template is None or not template.tick_values
             else (template.tick_values[0],),

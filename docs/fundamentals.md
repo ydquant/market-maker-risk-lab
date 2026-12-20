@@ -41,7 +41,7 @@ Normal CI checks both Python versions, the notebook and distribution.
 | Market response | Finite depletion plus specified permanent/transient response | F01 visible/blind injections; specified impact is not empirical realism |
 | Responsive competition | Noisy competitor valuation with optional maker-quote belief updates | F06 four-cell disclosure comparison; not an equilibrium |
 | Alternative generators | Diffusion, queue-conditioned Poisson price events and signed self-excitation | F09 full transfer matrix; parameters remain assumptions |
-| Options | Multi-strike calls/puts, Greeks, shared execution and integer hedges | F08 European cash-settled cohort; no independent fake fill stream |
+| Options | Multi-strike/two-maturity calls/puts, Greeks, shared execution and hedges | F08 European cash-settled cohort; no independent fake fill stream |
 | Exercise and assignment | American CRR valuation and explicit cash/physical exercise flows | Separate parity, tree, multiplier and opposite-party cash-flow tests |
 | Nonlinear risk | Pending delta/gamma/vega boxes, hedge costs and correlated inventory challenges | Sensitivities can change after admission; no jump-loss guarantee |
 | Risk-sensitive learning | Training-only tail-aware hedge selection and finite-MDP tabular Q learning | Exact controlled optimum/regret; not deep-RL production trading |
@@ -101,7 +101,9 @@ empirical skew or assert that an arbitrary strike-dependent volatility function
 is arbitrage-free. Greek risk uses delivered spot and a declared nominal volatility.
 Actual option values may use a different simulated volatility.
 
-The executable cohort uses European expiry and cash settlement. The American
+The executable cohort uses two European maturities, cash settlement and finite
+continued-market unwind. Expiry cancels quotes and rejects late arrivals before
+terminal liquidation; settlement reaches the strategy through ordered reports. The American
 tree and explicit exercise/assignment operation are reusable, independently tested
 building blocks. Automatic optimal early exercise by strategic counterparties,
 venue-specific delivery, dividends, stock lending and production margin are not
@@ -123,3 +125,11 @@ creation/redemption, and a short-borrow rate does not model a stock locate/defau
 Primary reading and its limitations are in the [research map](research_frontier.md).
 The [mathematics](mathematics.md) describes the actual objectives; the
 [status matrix](status.md) separates implementation from empirical evidence.
+
+Options comparisons also separate sampled directional/volatility exposures from
+net account returns. Greek P&L is a Taylor diagnostic, not a second accounting
+ledger: delta, gamma, vega, theta and cross terms are reported with a residual that
+contains higher-order moves, jumps, timing, settlement and book-price quantisation.
+A better tail statistic accompanied by a directional tilt must be interpreted
+with those exposures. This does not turn a single synthetic cohort into an
+empirical hedge-performance claim.

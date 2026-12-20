@@ -200,6 +200,30 @@ def greek_box(
     return np.asarray(np.maximum(abs(lower), abs(upper)), dtype=float)
 
 
+def greek_pnl_terms(
+    shares: int,
+    options: list[tuple[int, int, Greeks]],
+    spot_change: float,
+    volatility_change: float,
+    elapsed_years: float,
+) -> dict[str, float]:
+    """Taylor diagnostics in cents; residual accounting is supplied separately."""
+    if not np.isfinite([spot_change, volatility_change, elapsed_years]).all() or elapsed_years < 0:
+        raise ValueError("Greek changes require finite moves and nonnegative time.")
+    delta = shares + sum(q * multiplier * g.delta for q, multiplier, g in options)
+    return {
+        "delta": 100 * delta * spot_change,
+        "gamma": 50 * sum(q * m * g.gamma for q, m, g in options) * spot_change**2,
+        "vega": 100 * sum(q * m * g.vega for q, m, g in options) * volatility_change,
+        "theta": 100 * sum(q * m * g.theta for q, m, g in options) * elapsed_years,
+        "vanna": 100
+        * sum(q * m * g.vanna for q, m, g in options)
+        * spot_change
+        * volatility_change,
+        "charm": 100 * sum(q * m * g.charm for q, m, g in options) * spot_change * elapsed_years,
+    }
+
+
 @dataclass(frozen=True)
 class OptionsSettings:
     volatility: float = 0.25
@@ -209,7 +233,6 @@ class OptionsSettings:
     gamma_limit: float = 200.0
     vega_limit: float = 5000.0
     contract_limit: int = 5
-    settle_at_end: bool = True
 
     def __post_init__(self) -> None:
         if (
@@ -246,6 +269,7 @@ class OptionsSimulation(Simulation):
             not contracts
             or len(self.contracts) != len(contracts)
             or config.accounting != "cash"
+            or any(contract.settlement != "cash" for contract in contracts)
             or config.hedge
             or config.initial_inventory
             or tuple(self.contracts) != config.symbols[1:]
@@ -263,6 +287,54 @@ class OptionsSimulation(Simulation):
         self.greek_rejections = 0
         self.settled: dict[str, Fraction] = {}
         self.greek_history: list[dict[str, Any]] = []
+        self.greek_pnl = dict.fromkeys(["delta", "gamma", "vega", "theta", "vanna", "charm"], 0.0)
+        self.previous_state = (0.0, 100.0, self.implied_volatility)
+
+    def world(self, step: int) -> None:
+        previous_time, previous_spot, previous_vol = self.previous_state
+        positions = dict(self.ledger.positions)
+        previous_greeks = [
+            (
+                positions.get(symbol, 0),
+                contract.multiplier,
+                contract.greeks(previous_spot, previous_time, previous_vol)
+                if previous_time < contract.expiry_seconds
+                else Greeks(0, 0, 0, 0, 0, 0),
+            )
+            for symbol, contract in self.contracts.items()
+        ]
+        super().world(step)
+        current_spot = float(self.fundamental[0]) / 100
+        time = self.now / 1e9
+        terms = greek_pnl_terms(
+            positions.get(self.config.symbols[0], 0),
+            previous_greeks,
+            current_spot - previous_spot,
+            self.implied_volatility - previous_vol,
+            (time - previous_time) / YEAR_SECONDS,
+        )
+        for key, value in terms.items():
+            self.greek_pnl[key] += value
+        vector = np.array([float(self.ledger.positions.get(self.config.symbols[0], 0)), 0, 0])
+        for symbol, contract in self.contracts.items():
+            if time < contract.expiry_seconds:
+                g = contract.greeks(current_spot, time, self.implied_volatility)
+                vector += (
+                    self.ledger.positions.get(symbol, 0)
+                    * contract.multiplier
+                    * np.array([g.delta, g.gamma, g.vega])
+                )
+        self.greek_history.append(
+            {
+                "time": self.now,
+                "spot": current_spot,
+                "volatility": self.implied_volatility,
+                "delta": float(vector[0]),
+                "gamma": float(vector[1]),
+                "vega": float(vector[2]),
+            }
+        )
+        self.previous_state = (time, current_spot, self.implied_volatility)
 
     def advance_fair_values(self, step: int, shock: Any) -> None:
         dt = self.world_dt / 1e9 / YEAR_SECONDS
@@ -302,7 +374,41 @@ class OptionsSimulation(Simulation):
         )
 
     def quoted_symbols(self) -> tuple[str, ...]:
-        return tuple(self.contracts)
+        return tuple(
+            symbol
+            for symbol, contract in self.contracts.items()
+            if self.now < round(contract.expiry_seconds * 1e9)
+        )
+
+    def submit_exchange(self, payload: tuple[Any, ...]) -> None:
+        symbol = payload[2]
+        if symbol in self.contracts and self.now >= round(
+            self.contracts[symbol].expiry_seconds * 1e9
+        ):
+            self.exchange.expired.add(symbol)
+        super().submit_exchange(payload)
+
+    def before_event(self, kind: str, payload: Any) -> None:
+        # Exact scheduled expiry is after same-time underlying world events.
+        # If reports alone extend past the market horizon, freeze the official
+        # settlement mark before processing the first later event.
+        for symbol, contract in self.contracts.items():
+            if symbol not in self.settled and self.now > round(contract.expiry_seconds * 1e9):
+                self.expire_contract(contract)
+
+    def custom_event(self, kind: str, payload: Any) -> bool:
+        if kind == "option_expiry":
+            self.expire_contract(self.contracts[payload])
+            return True
+        if kind == "option_settlement":
+            contract, spot, source_time = payload
+            if source_time > self.now:
+                raise AssertionError("Future option settlement delivered.")
+            self.audit[-1]["source_time"] = source_time
+            assert isinstance(self.local_ledger, CashLedger)
+            exercise(self.local_ledger, contract, self.config.symbols[0], spot)
+            return True
+        return False
 
     def sensitivities(self) -> dict[str, tuple[float, float, float]]:
         underlying = self.config.symbols[0]
@@ -313,7 +419,11 @@ class OptionsSimulation(Simulation):
             **{
                 symbol: (g.delta * c.multiplier, g.gamma * c.multiplier, g.vega * c.multiplier)
                 for symbol, c in self.contracts.items()
-                for g in [c.greeks(spot, self.now / 1e9, self.settings.volatility)]
+                for g in [
+                    c.greeks(spot, self.now / 1e9, self.settings.volatility)
+                    if self.now < round(c.expiry_seconds * 1e9)
+                    else Greeks(0, 0, 0, 0, 0, 0)
+                ]
             },
         }
 
@@ -328,6 +438,9 @@ class OptionsSimulation(Simulation):
         purpose: str = "maker",
     ) -> bool:
         if symbol in self.contracts:
+            if self.now >= round(self.contracts[symbol].expiry_seconds * 1e9):
+                self.greek_rejections += 1
+                return False
             lo, hi = self.risk.extremes(symbol)
             if (
                 max(
@@ -353,7 +466,10 @@ class OptionsSimulation(Simulation):
         return super().send(symbol, side, price, quantity, aggressive=aggressive, purpose=purpose)
 
     def desired(self, symbol: str) -> tuple[int, int, int, int] | None:
-        if symbol == self.config.symbols[0]:
+        if symbol == self.config.symbols[0] or (
+            symbol in self.contracts
+            and self.now >= round(self.contracts[symbol].expiry_seconds * 1e9)
+        ):
             return None
         return super().desired(symbol)
 
@@ -366,33 +482,39 @@ class OptionsSimulation(Simulation):
             (q * np.asarray(sensitivities[s]) for s, q in self.local_ledger.positions.items()),
             start=np.zeros(3),
         )
-        self.greek_history.append(
-            {
-                "time": self.now,
-                "delta": float(vector[0]),
-                "gamma": float(vector[1]),
-                "vega": float(vector[2]),
-            }
-        )
         if any(self.order_purposes.get(oid) == "hedge" for oid in self.local_orders):
             return
         underlying = self.config.symbols[0]
-        hedge_option = next(iter(self.contracts))
+        hedge_option = next(
+            (
+                symbol
+                for symbol in self.contracts
+                if self.now < round(self.contracts[symbol].expiry_seconds * 1e9)
+            ),
+            None,
+        )
         spot = float(self.observed_marks.get(underlying, Fraction(10000))) / 100
         seconds = self.world_dt / 1e9
         variance = (spot * self.settings.volatility) ** 2 * seconds / YEAR_SECONDS
         vol_variance = self.settings.volatility_of_volatility**2 * seconds / YEAR_SECONDS
-        candidates = [0] if self.settings.hedge_policy == "delta" else [-1, 0, 1]
+        candidates = (
+            [0] if self.settings.hedge_policy == "delta" or hedge_option is None else [-1, 0, 1]
+        )
         best: tuple[float, int, int] | None = None
         for option_change in candidates:
-            projected = vector + option_change * np.asarray(sensitivities[hedge_option])
+            projected = (
+                vector
+                if hedge_option is None
+                else (vector + option_change * np.asarray(sensitivities[hedge_option]))
+            )
             neutral = int(round(-projected[0]))
             for shares in {0, neutral}:
                 residual = projected + np.array([shares, 0, 0])
                 cost = abs(shares) * (self.fee_rate(underlying, False) + 1)
-                cost += abs(option_change) * (
-                    self.fee_rate(hedge_option, False) + self.tick_value(hedge_option)
-                )
+                if hedge_option is not None:
+                    cost += abs(option_change) * (
+                        self.fee_rate(hedge_option, False) + self.tick_value(hedge_option)
+                    )
                 penalty = (
                     self.config.risk_aversion
                     * 100
@@ -409,7 +531,10 @@ class OptionsSimulation(Simulation):
                 if best is None or candidate < best:
                     best = candidate
         assert best is not None
-        for symbol, change in [(underlying, best[1]), (hedge_option, best[2])]:
+        trades = [(underlying, best[1])]
+        if hedge_option is not None:
+            trades.append((hedge_option, best[2]))
+        for symbol, change in trades:
             book = self.observed.get(symbol)
             if change and book is not None and book.mid is not None:
                 side = Side.BUY if change > 0 else Side.SELL
@@ -419,38 +544,68 @@ class OptionsSimulation(Simulation):
     def marks(self) -> dict[str, Fraction]:
         return {**super().marks(), **self.settled}
 
-    def before_finalize(self) -> None:
-        if not self.settings.settle_at_end:
+    def expire_contract(self, contract: OptionContract) -> None:
+        symbol = contract.symbol
+        if symbol in self.settled:
             return
+        self.record_mark_change()
         spot = self.marks()[self.config.symbols[0]]
-        for symbol, contract in self.contracts.items():
-            if contract.expiry_seconds > self.now / 1e9:
-                continue
-            sign = 1 if contract.kind == "call" else -1
-            payoff = max(Fraction(0), sign * (spot - Fraction(str(contract.strike)) * 100))
-            q = self.ledger.positions.get(symbol, 0)
-            self.holding_pnl += (
-                q * (payoff - self.last_marks.get(symbol, payoff)) * contract.multiplier
-            )
-            self.audit.append(
-                {
-                    "time": self.now,
-                    "kind": "settlement",
-                    "symbol": symbol,
-                    "position": q,
-                    "payoff_per_contract_cents": float(payoff * contract.multiplier),
-                    "settlement": contract.settlement,
-                }
-            )
-            self.settled[symbol] = payoff
-            self.last_marks[symbol] = payoff
-            for account in [self.ledger, self.local_ledger, *self.participants.values()]:
-                assert isinstance(account, CashLedger)
-                exercise(account, contract, self.config.symbols[0], spot)
+        sign = 1 if contract.kind == "call" else -1
+        payoff = max(Fraction(0), sign * (spot - Fraction(str(contract.strike)) * 100))
+        q = self.ledger.positions.get(symbol, 0)
+        self.holding_pnl += q * (payoff - self.last_marks.get(symbol, payoff)) * contract.multiplier
+        self.settled[symbol] = payoff
+        self.last_marks[symbol] = payoff
+        self.exchange.expired.add(symbol)
+        for order in list(self.exchange.live(symbol)):
+            self.cancel_exchange(order.order_id)
+        self.audit.append(
+            {
+                "time": self.now,
+                "kind": "settlement",
+                "symbol": symbol,
+                "position": q,
+                "payoff_per_contract_cents": float(payoff * contract.multiplier),
+                "expiry_time": round(contract.expiry_seconds * 1e9),
+                "settlement": contract.settlement,
+            }
+        )
+        for account in [self.ledger, *self.participants.values()]:
+            assert isinstance(account, CashLedger)
+            exercise(account, contract, self.config.symbols[0], spot)
+        self.own_report("option_settlement", (contract, spot, self.now))
 
     def run(self) -> Result:
+        horizon = (self.config.steps + self.config.unwind_steps) * self.world_dt
+        for symbol, contract in self.contracts.items():
+            expiry = round(contract.expiry_seconds * 1e9)
+            if expiry <= horizon:
+                self.schedule(expiry, 1, "option_expiry", symbol)
         result = super().run()
+        if any(
+            f["timestamp"] >= round(self.contracts[f["symbol"]].expiry_seconds * 1e9)
+            for f in result.fills
+            if f["symbol"] in self.contracts
+        ):
+            raise AssertionError("An option traded after expiry.")
+        result.metrics["residual_underlying_units"] = abs(
+            self.ledger.positions.get(self.config.symbols[0], 0)
+        )
+        result.metrics["residual_option_contracts"] = sum(
+            abs(self.ledger.positions.get(symbol, 0)) for symbol in self.contracts
+        )
         result.metrics["greek_rejections"] = self.greek_rejections
+        for name, value in self.greek_pnl.items():
+            result.metrics[name + "_pnl_cents"] = value
+        result.metrics["greek_attribution_residual_cents"] = float(
+            result.metrics["holding_pnl_cents"]
+        ) - sum(self.greek_pnl.values())
+        result.metrics["rho_pnl_cents"] = 0.0
+        for key in ["delta", "gamma", "vega"]:
+            samples = np.array([sample[key] for sample in self.greek_history])
+            result.metrics["mean_" + key] = float(samples.mean())
+            result.metrics["rms_" + key] = float(np.sqrt(np.mean(samples**2)))
+
         result.models["options"] = {
             "contracts": [asdict(c) for c in self.contracts.values()],
             "settings": asdict(self.settings),
@@ -463,7 +618,7 @@ def options_example(seed: int = 920000, steps: int = 120) -> OptionsSimulation:
     seconds = 300
     expiry = steps * seconds
     contracts = tuple(
-        OptionContract(symbol, strike, expiry, kind)
+        OptionContract(symbol, strike, expiry if strike == 100 else 2 * expiry, kind)
         for symbol, strike, kind in [
             ("C100", 100.0, "call"),
             ("P100", 100.0, "put"),
@@ -482,11 +637,13 @@ def options_example(seed: int = 920000, steps: int = 120) -> OptionsSimulation:
         policy="baseline",
         world_interval_ms=seconds * 1000,
         refresh_period_steps=1,
+        unwind_steps=5,
+        unwind_retry_steps=1,
         quote_interval=1,
         tick_values=(1, 100, 100, 100, 100),
         fee_values=((0, 1), *((50, 100),) * 4),
         volatility=0.15,
-        background_size=2,
+        background_sizes=(200, 2, 2, 2, 2),
         flow_probability=0.6,
         news_steps=(steps // 2,),
         news_jump_ticks=80,

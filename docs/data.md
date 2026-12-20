@@ -96,3 +96,34 @@ estimator reads the latent stress flag at decision time.
 Opening futures positions carry a known synthetic transfer mark of 10000 ticks in
 both actual and observed state. That initial condition is available before the
 first delayed market feed; it does not reveal a future price.
+
+## Fundamentals exports and heterogeneous units
+
+Each ordinary run now exports all synthetic venue submissions/cancellations/trades
+and sampled external marks. These are generated data, not reconstructed historical
+messages. Counterparty rejections before venue entry are private audit events.
+
+Config.tick_values and Config.fee_values override the default tick/fee for each
+symbol in configuration order. The manifest's tick_cents is the default, not an
+option contract multiplier for every book. For the options example, underlying
+prices use one-cent ticks worth one ledger cent per share; option premium ticks
+are one cent per share, worth 100 ledger cents for a multiplier-100 contract.
+
+Config.world_interval_ms sets the market clock spacing. All event timestamps remain
+integer nanoseconds. Options examples use five-minute world steps while feed/order/
+report delays remain milliseconds. Contract expiry is in seconds from session
+start. Calibration of generic execution heads requires millisecond world events.
+
+F01 reports both unconditional summaries and fill markouts conditioned on delivered
+imbalance. Future marks are world-sampled and horizons that do not mature remain
+censored. Distribution similarity between synthetic models is not agreement with
+real order-event data. A real-data comparison needs lawful raw events, sequencing,
+session/contract definitions, timestamp conventions and matching-rule metadata.
+
+Per-book background_sizes distinguishes underlying shares from option contracts;
+the options example supplies finite share depth and smaller contract depth.
+Unwind duration and retry spacing use world steps, so the five-minute options
+clock does not silently interpret a step count as milliseconds. Scheduled option
+expiry rejects arrivals at/after maturity, cancels remaining quotes and sends
+settlement through the ordered own-report stream. Unexpired contracts remain
+tradable and are not exercised early by terminal liquidation.

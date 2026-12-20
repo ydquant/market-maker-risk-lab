@@ -75,6 +75,7 @@ class Config:
     flow_probability: float = 0.3
     background_takes: bool = False
     background_size: int | None = None
+    background_sizes: tuple[int, ...] = ()
     background_spread: int = 1
     quote_distance: float = 1.0
     reference_feed: bool = True
@@ -90,7 +91,7 @@ class Config:
     hedge_horizon: float = 0.5
     initial_inventory: tuple[int, ...] = ()
     unwind_steps: int = 0
-    unwind_retry_ms: int = 5
+    unwind_retry_steps: int = 5
     generator_style: str = "nominal"
     competitor_learning: bool = False
     competitor_noise_ticks: float = 0.0
@@ -132,13 +133,14 @@ class Config:
         object.__setattr__(self, "initial_inventory", tuple(self.initial_inventory))
         object.__setattr__(self, "news_steps", tuple(self.news_steps))
         object.__setattr__(self, "tick_values", tuple(self.tick_values))
+        object.__setattr__(self, "background_sizes", tuple(self.background_sizes))
         object.__setattr__(self, "fee_values", tuple(tuple(x) for x in self.fee_values))
         object.__setattr__(self, "interventions", tuple(tuple(x) for x in self.interventions))
         if (
             type(self.unwind_steps) is not int
             or self.unwind_steps < 0
-            or type(self.unwind_retry_ms) is not int
-            or self.unwind_retry_ms < 1
+            or type(self.unwind_retry_steps) is not int
+            or self.unwind_retry_steps < 1
             or type(self.news_window_ms) is not int
             or self.news_window_ms < 0
         ):
@@ -181,6 +183,11 @@ class Config:
             raise ValueError("News timestamps must fall inside the modelled market horizon.")
         if len(set(self.news_steps)) != len(self.news_steps):
             raise ValueError("News timestamps must be unique.")
+        if self.background_sizes and (
+            len(self.background_sizes) != len(self.symbols)
+            or any(type(x) is not int or x < 1 for x in self.background_sizes)
+        ):
+            raise ValueError("Per-book background sizes must match instruments.")
         if self.tick_values and (
             len(self.tick_values) != len(self.symbols)
             or any(type(x) is not int or x < 1 for x in self.tick_values)
@@ -673,8 +680,14 @@ class Simulation:
         income = dt * max(self.ledger.cash, 0) * Fraction(str(c.cash_yield_rate)) / 31557600
         return expenses + [("interest_income", -self.costs.add("interest_income", income))]
 
+    def before_event(self, kind: str, payload: Any) -> None:
+        """Asset lifecycle hook, before this exchange event is processed."""
+
+    def custom_event(self, kind: str, payload: Any) -> bool:
+        return False
+
     def before_finalize(self) -> None:
-        """Asset-specific settlement hook, after all execution reports drain."""
+        """Asset-specific final checks, after all execution reports drain."""
 
     def schedule(self, time: int, priority: int, kind: str, payload: Any = None) -> None:
         if type(time) is not int or time < self.now:
@@ -1070,6 +1083,8 @@ class Simulation:
                             size = max(1, size // 3)
                         if c.background_size is not None:
                             size = c.background_size
+                        if c.background_sizes:
+                            size = c.background_sizes[c.symbols.index(symbol)]
                         if centre - int(side) * (level + c.background_spread - 1) < 1:
                             continue
                         oid = f"bg-{symbol}-{step}-{int(side)}-{level}"
@@ -1236,7 +1251,11 @@ class Simulation:
                 risk_inventory=(
                     float(self.local_ledger.positions.get(symbol, 0))
                     + c.correlation
-                    * sum(q for s, q in self.local_ledger.positions.items() if s != symbol)
+                    * sum(
+                        q * self.tick_value(s) / self.tick_value(symbol)
+                        for s, q in self.local_ledger.positions.items()
+                        if s != symbol
+                    )
                     if c.coordinated
                     else None
                 ),
@@ -1267,7 +1286,12 @@ class Simulation:
             )
         if (c.coordinated or c.hedge) and len(c.symbols) == 2:
             other = c.symbols[1] if symbol == c.symbols[0] else c.symbols[0]
-            q += c.correlation * self.local_ledger.positions.get(other, 0)
+            q += (
+                c.correlation
+                * self.local_ledger.positions.get(other, 0)
+                * self.tick_value(other)
+                / self.tick_value(symbol)
+            )
         mid, half = float(snap.mid), c.quote_distance
         centre = mid if c.policy == "fixed" else mid - 0.3 * q
         if c.policy == "baseline":
@@ -1745,7 +1769,7 @@ class Simulation:
             self.schedule(c.kill_at_step * self.world_dt, -1, "kill")
         for step in range(c.steps, c.steps + c.unwind_steps):
             self.schedule(step * self.world_dt, 0, "world", step)
-            if (step - c.steps) % c.unwind_retry_ms == 0:
+            if (step - c.steps) % c.unwind_retry_steps == 0:
                 self.schedule(step * self.world_dt, 3, "flatten")
         for intervention in c.interventions:
             self.schedule(intervention[0] * self.world_dt, 3, "intervention", intervention)
@@ -1761,8 +1785,10 @@ class Simulation:
             elapsed = (event.time - self.now) / 1e9
             charges = self.accrue_costs(event.time - self.now)
             if self.trading:
-                eligible = not self.in_window(c.halt_windows) and not (
-                    c.obligation_exempt_news and self.news_active()
+                eligible = (
+                    bool(self.quoted_symbols())
+                    and not self.in_window(c.halt_windows)
+                    and not (c.obligation_exempt_news and self.news_active())
                 )
                 self.service_eligible_seconds += elapsed * eligible
                 two_sided = all(
@@ -1783,6 +1809,7 @@ class Simulation:
             for category, amount in charges:
                 self.charge(amount, category)
             kind, payload = event.kind, event.payload
+            self.before_event(kind, payload)
             self.audit.append({"time": self.now, "kind": kind})
             if kind in {"feed", "reference", "report", "fill"}:
                 source_time = (
@@ -1894,7 +1921,7 @@ class Simulation:
                 self.stop()
             elif kind == "flatten":
                 self.flatten()
-            else:
+            elif not self.custom_event(kind, payload):
                 raise AssertionError(f"Unhandled event: {kind}")
             if (
                 not self.trading

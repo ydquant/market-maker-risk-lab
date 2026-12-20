@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from mmrl.accounting import CashLedger
-from mmrl.core import Instrument
+from mmrl.core import Instrument, Side
 from mmrl.derivatives import (
     OptionContract,
     OptionsSettings,
@@ -207,7 +207,8 @@ def test_options_settlement_and_pending_greek_gate_on_actual_shared_book():
     example = options_example(940001, 30)
     config = replace(example.config, liquidate=False, interventions=((5, 1, 1, 1),))
     settings = OptionsSettings(hedge_policy="none", delta_limit=50, contract_limit=1)
-    sim = OptionsSimulation(config, tuple(example.contracts.values()), settings)
+    contracts = tuple(replace(c, expiry_seconds=30 * 300) for c in example.contracts.values())
+    sim = OptionsSimulation(config, contracts, settings)
     result = sim.run()
     assert result.metrics["greek_rejections"] > 0
     assert all(sim.ledger.positions.get(s, 0) == 0 for s in sim.contracts)
@@ -215,3 +216,99 @@ def test_options_settlement_and_pending_greek_gate_on_actual_shared_book():
         OptionsSimulation(replace(config, accounting="futures"), tuple(example.contracts.values()))
     with pytest.raises(ValueError):
         OptionsSimulation(replace(config, tick_values=()), tuple(example.contracts.values()))
+    with pytest.raises(ValueError):
+        OptionsSimulation(
+            config, tuple(replace(c, settlement="physical") for c in example.contracts.values())
+        )
+
+
+def test_expiry_precedes_terminal_liquidation_and_rejects_late_exchange_arrivals():
+    example = options_example(940003, 30)
+    config = replace(
+        example.config,
+        interventions=((5, 1, -1, 1), (8, 2, -1, 1)),
+        order_delay=300000,
+        report_delay=2,
+    )
+    sim = OptionsSimulation(
+        config, tuple(example.contracts.values()), OptionsSettings(hedge_policy="none")
+    )
+    result = sim.run()
+    expiries = {symbol: round(c.expiry_seconds * 1e9) for symbol, c in sim.contracts.items()}
+    assert all(
+        f["timestamp"] < expiries[f["symbol"]] for f in result.fills if f["symbol"] in expiries
+    )
+    assert all(sim.ledger.positions.get(s, 0) == 0 for s in sim.contracts)
+    assert sim.ledger.cash == sim.local_ledger.cash and not sim.local_orders
+    due = {symbol for symbol, expiry in expiries.items() if expiry <= sim.now}
+    assert {e["symbol"] for e in result.audit if e["kind"] == "settlement"} == due
+    symbol = next(iter(sim.contracts))
+    sim.now += 1
+    assert not sim.send(symbol, Side.BUY, 1, 1)
+    sim.submit_exchange(("late", "mm", symbol, Side.BUY, 100, 1, False, True))
+    assert sim.exchange.orders["late"].status == "rejected"
+
+
+def test_mid_session_expiry_uses_shared_clock_and_delayed_settlement_report():
+    example = options_example(940003, 30)
+    contracts = tuple(replace(c, expiry_seconds=3000) for c in example.contracts.values())
+    config = replace(example.config, interventions=((2, 1, -1, 1),), liquidate=False)
+    sim = OptionsSimulation(config, contracts, OptionsSettings(hedge_policy="none"))
+    result = sim.run()
+    assert all(f["timestamp"] < 3_000_000_000_000 for f in result.fills if f["symbol"] != "U")
+    assert all(e["time"] == 3_000_000_000_000 for e in result.audit if e["kind"] == "settlement")
+    m = result.metrics
+    assert m["net_pnl_cents"] == pytest.approx(
+        m["holding_pnl_cents"]
+        + m["execution_edge_cents"]
+        - m["fees_cents"]
+        - m["financing_cost_cents"]
+        - m["impact_cost_cents"]
+    )
+    assert sim.ledger.cash == sim.local_ledger.cash
+
+
+def test_option_expiry_cash_flow_oracle_and_total_counterparty_cash_conservation():
+    example = options_example(940003, 30)
+    config = replace(example.config, interventions=((2, 1, -1, 1), (3, 2, -1, 1)))
+    sim = OptionsSimulation(
+        config, tuple(example.contracts.values()), OptionsSettings(hedge_policy="delta")
+    )
+    result = sim.run()
+    trade_cash = sum(
+        -f["side"] * f["quantity"] * f["price"] * sim.tick_value(f["symbol"]) - f["fee_cents"]
+        for f in result.fills
+    )
+    settlement_cash = sum(
+        Fraction(str(e["payoff_per_contract_cents"])) * e["position"]
+        for e in result.audit
+        if e["kind"] == "settlement"
+    )
+    assert sim.ledger.cash == config.capital_cents + trade_cash + settlement_cash
+    assert sum(account.cash for account in [sim.ledger, *sim.participants.values()]) == (
+        config.capital_cents
+        + len(sim.participants) * config.participant_capital_cents
+        - sim.ledger.fees
+    )
+
+
+def test_greek_pnl_units_directional_neutrality_and_explicit_accounting_residual():
+    from mmrl.derivatives import Greeks, greek_pnl_terms
+
+    g = Greeks(0, 0.5, 0.02, 20, -2, 0, 0.1, 0.02)
+    terms = greek_pnl_terms(-50, [(1, 100, g)], 2, 0.01, 1 / 365)
+    assert terms["delta"] == 0
+    assert terms["gamma"] == 400
+    assert terms["vega"] == 2000
+    assert terms["theta"] == pytest.approx(-20000 / 365)
+    assert terms["vanna"] == 20
+    assert terms["charm"] == pytest.approx(400 / 365)
+    with pytest.raises(ValueError):
+        greek_pnl_terms(0, [], 1, 1, -1)
+    result = options_example(940003, 30).run()
+    m = result.metrics
+    assert sum(
+        m[key + "_pnl_cents"] for key in ["delta", "gamma", "vega", "theta", "vanna", "charm"]
+    ) + (m["greek_attribution_residual_cents"]) == pytest.approx(m["holding_pnl_cents"])
+    assert len(result.models["greek_history"]) == 35
+    assert m["rms_delta"] >= abs(m["mean_delta"])

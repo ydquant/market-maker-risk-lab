@@ -86,7 +86,37 @@ for name, rows in studies["f08"]["rows"].items():
         f"{mean(m['greek_rejections'] for m in metrics):.3f} |\n"
     )
 text += (
-    "\nGreeks use delivered spot and a declared nominal volatility estimate. News and "
+    "\n| Policy | Mean sampled delta | RMS delta | Mean gamma | Mean vega |\n"
+    "|---|---:|---:|---:|---:|\n"
+)
+for name, rows in studies["f08"]["rows"].items():
+    metrics = [r["metrics"] for r in rows]
+    text += (
+        f"| {name} | {mean(m['mean_delta'] for m in metrics):.3f} | "
+        f"{mean(m['rms_delta'] for m in metrics):.3f} | "
+        f"{mean(m['mean_gamma'] for m in metrics):.3f} | "
+        f"{mean(m['mean_vega'] for m in metrics):.3f} |\n"
+    )
+text += (
+    "\n| Policy | Delta P&L | Gamma P&L | Vega P&L | Theta P&L | Cross terms | Residual |\n"
+    "|---|---:|---:|---:|---:|---:|---:|\n"
+)
+for name, rows in studies["f08"]["rows"].items():
+    metrics = [r["metrics"] for r in rows]
+    values = [
+        mean(m[key + "_pnl_cents"] for m in metrics) for key in ["delta", "gamma", "vega", "theta"]
+    ]
+    cross = mean(m["vanna_pnl_cents"] + m["charm_pnl_cents"] for m in metrics)
+    residual = mean(m["greek_attribution_residual_cents"] for m in metrics)
+    text += (
+        f"| {name} | " + " | ".join(f"{value:.3f}" for value in [*values, cross, residual]) + " |\n"
+    )
+text += (
+    "\nGreek P&L components plus residual reconcile to holding P&L, not net profit. "
+    "Actual trading/financing/impact expenses remain separate. Exposure diagnostics use "
+    "world-sampled actual positions/model states for every policy; they are not strategy inputs. "
+    "A directional tilt is reported rather than silently credited as hedge quality.\n\n"
+    "Greeks use delivered spot and a declared nominal volatility estimate for admission. News and "
     "volatility misspecification can change sensitivities after admission. Pretrade Greek "
     "boxes include pending buy/sell extremes; they are not a guarantee against jump losses. "
     "The full Greek history, fees, contracts, frozen selection and residuals are saved.\n\n"

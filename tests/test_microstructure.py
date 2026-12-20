@@ -107,7 +107,7 @@ def test_pro_rata_integer_remainder_price_priority_and_self_trade():
     "settings",
     [
         {"unwind_steps": -1},
-        {"unwind_retry_ms": 0},
+        {"unwind_retry_steps": 0},
         {"news_window_ms": -1},
         {"world_interval_ms": 0},
         {"refresh_period_steps": 0},
@@ -407,3 +407,19 @@ def test_multiplier_adjusted_hedging_uses_quantity_beta_and_primary_tick_risk_un
     result = sim.run()
     assert result.metrics["hedged_units"] == 1
     assert sim.ledger.positions["B"] == -1
+
+
+def test_cross_inventory_skew_converts_other_contracts_into_primary_tick_units():
+    from mmrl.core import Snapshot
+
+    sim = Simulation(
+        Config(
+            symbols=("A", "B"),
+            coordinated=True,
+            initial_inventory=(0, 3),
+            tick_values=(1, 5),
+            order_size=1,
+        )
+    )
+    sim.features["A"].update(Snapshot("A", 0, ((9999, 10),), ((10001, 10),)), 0)
+    assert sim.desired("A") == (9997, 10000, 1, 1)

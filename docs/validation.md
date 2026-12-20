@@ -1,6 +1,7 @@
 # Validation
 
-The v0.4 source preflight passed **344 tests with 97.39% branch-inclusive coverage**.
+The v0.4 source preflight passed **349 tests with 97.26% branch-inclusive coverage**.
+Two additional report/replay and fresh-process thread checks also passed independently.
 New checks cover option parity/Greeks/settlement, cash/futures financing, multiplier
 hedges, linear impact round trips, pro-rata conservation, causal operational guards,
 every frontier protocol and pooled-cohort aggregation. Full cloud evidence and

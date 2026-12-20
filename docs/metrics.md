@@ -98,3 +98,13 @@ to the mark 20 ms after the first eligible fill. Fill eligibility is 20 ms from
 submission. This includes the intervening price move; it is not the conventional
 post-fill-midpoint-only markout. Independent forecast errors and controlled research
 utility/calibration scores are separate from account P&L.
+
+F01 spread/depth/imbalance summaries sample delivered book events, not uniform
+clock time. Message intervals include equal-timestamp batched venue events.
+Markout distributions normalise each execution record to one unit and then weight
+records equally. They are not volume-weighted profit per traded unit. The raw
+synthetic event/fill exports allow alternative clock/volume weighting.
+
+Option residuals have separate underlying-share and option-contract counts.
+The generic residual sum combines raw instrument units and is a nonflat flag,
+not an aggregate Greek or economic exposure.

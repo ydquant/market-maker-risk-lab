@@ -415,3 +415,23 @@ messages, fills and P&L. Float32 is used in each head's actual arithmetic.
 A threshold example demonstrates that close predictions can produce different
 actions. Separate processes set BLAS threads before NumPy import. These bounded
 checks do not certify every hardware/kernel/layout.
+
+For options diagnostics, model Greeks and actual pre-world positions give
+
+\[
+G=100\left[
+(q_U+\sum_i n_iM_i\Delta_i)\Delta S
++\frac12\sum_i n_iM_i\Gamma_i(\Delta S)^2
++\sum_i n_iM_i\nu_i\Delta\sigma
++\sum_i n_iM_i\Theta_i\Delta t
++\sum_i n_iM_i\mathrm{Vanna}_i\Delta S\Delta\sigma
++\sum_i n_iM_i\mathrm{Charm}_i\Delta S\Delta t
+\right].
+\]
+
+The factor 100 converts dollars into ledger cents. Time is years. Rate is constant
+in the cohort, so rho P&L is zero even though rho sensitivity is available.
+The reported residual is exact holding P&L minus these Taylor terms. It includes
+settlement, discrete book marks, intervening fills, higher-order terms and jumps.
+Sampled actual Greek exposures are diagnostic output for every policy; they are
+never fed back to the strategy's delivered-state risk checks.

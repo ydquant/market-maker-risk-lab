@@ -5,6 +5,10 @@ on:
     branches: ['work/fundamentals-v04']
   workflow_dispatch:
 
+concurrency:
+  group: synthetic-research-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
