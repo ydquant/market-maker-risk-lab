@@ -17,7 +17,7 @@ if args.output.exists() or (args.figure is not None and args.figure.exists()):
 report = read_json(args.input)
 studies = report["studies"]
 text = (
-    "# Fundamentals and frontier results — v0.4\n\n"
+    f"# Fundamentals and frontier results — v{report['provenance']['version']}\n\n"
     f"{len(report['test_seeds'])} evaluation episodes per ordinary trading policy. "
     f"F08 uses {len(studies['f08']['test_seeds'])} separate options episodes. "
     "Training/selection folds, full rows and frozen model records remain in the "

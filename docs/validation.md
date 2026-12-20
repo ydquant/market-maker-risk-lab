@@ -1,5 +1,16 @@
 # Validation
 
+The v0.5 source check passed **419 tests with 97.27% branch-inclusive coverage**
+on Python 3.12 and 3.13 in [cloud CI](https://github.com/ydquant/market-maker-risk-lab/actions/runs/50648914414).
+New independent checks cover exact provider timestamps/prices, dictionary-book
+agreement, FIFO modifications, atomic boundaries, gaps/resets, chronological
+maturity, censoring, seeded generation, historical cancel races, signed-trade
+accounting and own-report duplicate identities. An installed wheel also runs the
+complete offline empirical fixture. The [empirical guide](empirical.md) separates
+single-sample reconstruction, observational prediction and no-impact replay claims.
+
+The earlier releases below retain their original source-specific evidence.
+
 The final v0.4 suite passed **360 tests with 97.32% branch-inclusive coverage**.
 The [CI workflow](https://github.com/ydquant/market-maker-risk-lab/actions/workflows/ci.yml)
 checks Python 3.12 and 3.13. The earlier source preflight passed all 359 tests on

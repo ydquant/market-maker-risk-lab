@@ -6,13 +6,16 @@
 - [Mathematics](mathematics.md): units, derivations and conditional assumptions.
 - [Experiments](experiments.md): six experiments, portfolio and five hypotheses.
 - [Data](data.md): synthetic families, labels and empirical requirements.
+- [Empirical assessment](empirical.md): real-feed reconstruction, calibration, replay and profiling.
 - [Validation](validation.md): independent correctness checks and evidence limits.
 - [Build order](roadmap.md): completed layers and useful next research.
 - [Blueprint](blueprint.md): original complete specification and sources.
-- [Current economic audit](../studies/v04_audit.md): profit oracle, loss attribution and simulator checks.
-- [Version 0.4 models and portfolio](../studies/v04_results.md): complete original-study rerun.
-- [Release run log](../studies/v04_run_log.md): source freeze, cohorts and verification.
-- [Version 0.4 fundamentals](../studies/v04_frontier.md): all frontier/news controls and option exposures.
+- [Current economic audit](../studies/v05_audit.md): profit oracle, loss attribution and simulator checks.
+- [Current models and portfolio](../studies/v05_results.md): all fifteen synthetic studies.
+- [ES assessment report](../studies/v05_empirical.md): real-feed diagnostics and historical scenarios.
+- [Version 0.4 archive](../studies/v04_results.md): earlier source-tagged reproduction.
+- [Release run log](../studies/v05_run_log.md): source freeze, cohorts and verification.
+- [Current fundamentals](../studies/v05_frontier.md): all frontier/news controls and option exposures.
 - [Version 0.3 archive](../studies/v03_results.md): historical source-tagged cohorts.
 - [Version 0.2 archive](../studies/v02_results.md): complete frozen cohort outcomes.
 - [Related work](related_work.md): primary precedents and novelty boundaries.

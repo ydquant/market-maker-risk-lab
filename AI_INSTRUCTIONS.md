@@ -41,3 +41,12 @@ The symmetric equicorrelation root fixes scenario orientation. Do not replace it
 with arbitrary eigenvectors merely because covariance tests still pass. Preserve
 the cross-environment replay diagnostic and rerun source-tagged cohorts after
 changes to generated paths.
+
+The empirical path is `feed.py` (normalized events/FIFO reconstruction),
+`empirical.py` (chronological labels/calibration/generation), `execution.py`
+(no-impact historical scenarios and read-only own reports), and
+`empirical_program.py` (the assessment). See `docs/empirical.md` before using it.
+Do not treat observed participant fills as own-order causal labels. Real-feed
+normalization agreement is separate from simulator response and trading value.
+Preserve provider order/atomic boundaries, maturity, censoring and input hashes.
+Freeze source and inputs for recorded runs; use a clean checkout for full checks.

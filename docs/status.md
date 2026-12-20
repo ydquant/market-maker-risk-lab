@@ -5,7 +5,8 @@ visible-BBO reconstruction checks, purged chronological heads, an event-rate
 generator, fidelity diagnostics, historical fill scenarios and measured local
 performance. Public sample coverage is one ESZ5 date; own execution telemetry,
 independent-day/NQ validation and institutional parity remain unavailable.
-The original v0.4 evidence below remains synthetic and unchanged.
+The [v0.5 run log](../studies/v05_run_log.md) records completed checks and all cloud
+cohorts. Earlier v0.4 evidence below remains synthetic and unchanged.
 
 Version 0.4 implements the project mechanisms from Market Maker Fundamentals:
 continued-market exits, directional/news controls, financing, responsive competitors,

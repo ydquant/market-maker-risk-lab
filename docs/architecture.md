@@ -57,6 +57,8 @@ an equilibrium or a recreation of a commercial desk.
 | `research`, `research_models` | Small primitives, fitted censoring models and capacity DP |
 | `economics`, `integrated` | Economic oracles/attribution, exit admission, causal recovery and capacity controls |
 | `program`, `evaluation` | Registered comparisons, frozen folds and statistical summaries |
+| `feed`, `empirical` | Recorded MBO reconstruction, chronological labels, calibrated event-rate baseline |
+| `execution`, `empirical_program` | Independent historical scenarios, own-report validation and empirical assessment |
 | `artifacts`, `reporting`, `cli` | Reproducible files, offline replay and commands |
 | `microstructure` | Monetary accrual, impact state, self-exciting flow and causal signal helpers |
 | `derivatives` | Option valuation, Greeks, integer joint hedges and European cash-settlement lifecycle |
@@ -90,3 +92,9 @@ World event duration is configurable. The original programme uses one-millisecon
 steps, while the options study uses five-minute steps. Flow probabilities and
 calendar time are explicit model assumptions; fitted millisecond execution heads
 are not silently transferred into the longer-clock option experiment.
+
+The empirical path reads recorded external events rather than the synthetic world's
+hidden state. Each historical quote candidate has its own counterfactual account;
+it assumes no response from that historical market. This differs from the shared
+finite synthetic portfolio exchange described above. See [empirical](empirical.md)
+for timestamp, priority, quality, label and marked-residual conventions.

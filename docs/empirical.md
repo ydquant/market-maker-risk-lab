@@ -47,6 +47,11 @@ uv run mmrl empirical --mbo artifacts/feed-fixture/mbo.csv \
 The fixture checks wiring and accounting; its constant clock midpoint is not a
 model of ES. Its report is always labelled `synthetic_fixture`.
 
+The [recorded protocol](../studies/empirical_protocol.toml) retains inputs, folds,
+references and falsification criteria. Folds were set after inspecting available
+coverage and label counts. This is a chronological assessment, not an externally
+preregistered independent holdout.
+
 ## Feed contract
 
 `feed.py` accepts CSV or gzip CSV with `ts_recv`, `ts_event`, `instrument_id`,
@@ -135,8 +140,11 @@ counterfactual response.
 
 The historical benchmark submits a unit bid and ask around a midpoint or bounded
 forecast-adjusted centre, with an inventory skew. Gateway/report delays are
-assumed 1 ms and quantized to the next complete observed event. They are separate
-from measured event-to-capture time. A quote joins behind currently observed
+assumed 1 ms and quantized to the next complete observed event. This benchmark
+uses the provider receive clock as its virtual market timeline. It does not merge
+a separate exchange-event clock with delayed provider delivery; its cancel races
+therefore do not validate actual venue transport. They are separate from measured
+event-to-capture time. A quote joins behind currently observed
 orders. A same-boundary historical trade executes before a due cancellation;
 quotes joining at that boundary cannot receive the earlier trade.
 

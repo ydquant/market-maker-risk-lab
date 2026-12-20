@@ -104,7 +104,25 @@ def summarize(report):
         "liabilities survive delayed reports. Marked terminal positions remain open. No market "
         "response, executable final exit, financing or actual venue fee/margin schedule is "
         "claimed. JSON includes fixed-fill fee sensitivity, which does not reoptimise decisions "
-        "or account for fee-driven margin changes.",
+        "or account for fee-driven margin changes. The virtual market uses provider receive "
+        "time; separate exchange-event and delayed-public-delivery clocks are not reconstructed "
+        "for these scenarios, so they do not validate venue latency.",
+        "",
+        "## Attribution for validation-selected policies",
+        "",
+        "| Fill scenario | Execution edge, cents | Holding P&L, cents | Fees, cents | Net, cents |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    for mode, value in report["replay"]["validation_selection"].items():
+        row = value["test"]
+        lines.append(
+            f"| {mode} | {row['execution_edge_cents']:.3f} | {row['holding_pnl_cents']:.3f} | "
+            f"{row['fees_cents']} | {row['marked_pnl_cents']:.3f} |"
+        )
+    lines += [
+        "",
+        "Net equals execution edge plus holding P&L minus fees. The event mark used for "
+        "edge is the completed fill event's midpoint; price movement is not charged twice.",
         "",
         "## Measured local performance",
         "",

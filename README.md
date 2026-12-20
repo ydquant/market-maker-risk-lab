@@ -53,6 +53,31 @@ full-cohort runs and exact replay from frozen models. A restartable
 [walkthrough notebook](notebooks/Research_Walkthrough.ipynb) explains the economics,
 loss attribution, controls and portfolio evidence.
 
+## Version 0.5 empirical evidence
+
+The [ES assessment](studies/v05_empirical.md) reconstructs 3,667,804 real records.
+All 2,031,476 matched provider BBO records agree exactly; unmatched coverage is
+reported separately. The observed-order fill head improves Brier score against
+a training-prior reference. The return and conditional-markout heads underperform
+their simple MAE references.
+
+Both validation-selected historical quoting policies lose on the test window:
+**$969.50** under trade-through and **$529.50** under visible-queue assumptions,
+with marked residual positions. Execution edge, inventory gains/losses and fees
+explain the outcomes. This receive-clock, no-impact replay does not establish
+actual venue fills or live returns. One ES date and three short generated paths
+cannot establish institutional-level simulation or strategy quality.
+
+![Real-feed assessment](docs/figures/v05_empirical.svg)
+
+The [run log](studies/v05_run_log.md) records **419 passing tests, 97.27% coverage**,
+136 compatibility cases, installed-wheel replay and all successful cloud jobs.
+The [original models and portfolio](studies/v05_results.md),
+[frontier protocols](studies/v05_frontier.md) and [economic audit](studies/v05_audit.md)
+were rerun on their declared public cohorts and reproduced the v0.4 numerical
+records exactly. These are reproductions, not new holdouts. Older reports remain
+available below with their original source fingerprints.
+
 ## Version 0.4 evidence
 
 The [full model and portfolio report](studies/v04_results.md) retains 100 evaluation

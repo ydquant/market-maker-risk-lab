@@ -1,9 +1,11 @@
-# Synthetic data and empirical boundary
+# Data and empirical boundaries
 
-There is no ES/NQ order-book dataset for this project. All public runs use locally
-generated events; no market feed, private executions or historical results are
-implied. Reproduction requires the seed, configuration, source fingerprint and
-locked dependencies recorded with each run.
+The original programmes use locally generated events. Version 0.5 separately
+assesses a public ESZ5 order-event sample from one date; no multi-day ES/NQ data
+or actual own executions are available. See the [empirical guide](empirical.md)
+for input hashes, reconstruction, chronological fitting and no-impact replay.
+Reproduction requires the source fingerprint, configuration, input hashes or seeds,
+and locked dependencies recorded with each run.
 
 ## Generator families
 
@@ -46,18 +48,19 @@ size approximation; calibration does not establish accuracy for larger sizes or
 new venues. The independent Poisson intensity fitter is a tested reference API,
 not an automatically estimated replacement for every simulator rate.
 
-## Future historical adapter
+## Historical adapter
 
-An eventual adapter should preserve instrument/venue, exchange and receive times,
+The v0.5 Databento-style MBO adapter preserves instrument/venue, exchange and receive times,
 source sequence, event boundaries, order ID if present, side, integer price, quantity
-and trading status. Audit gaps, duplicates, resets, stale books and off-tick records.
+and available status/quality flags. It audits gaps, duplicates, resets, stale books
+and off-tick records. Full venue session/trading-status interpretation remains external.
 MBO can support visible FIFO reconstruction; aggregated depth requires queue bounds.
 Minute bars cannot determine queue fills. Adjusted continuous futures prices cannot
 fill orders: use tradable contracts, definitions, sessions and explicit roll rules.
 
 Keep licensed data outside Git and commit lawful fixtures/manifests. Provider receive
-time is not measured gateway latency. A future empirical study needs a new, declared
-evaluation period; these public synthetic seeds are already inspected.
+time is not measured gateway latency. New empirical studies need declared evaluation
+periods; both the public sample assessment and these synthetic seeds are inspected.
 
 ## Economic and observation assumptions in v0.3
 

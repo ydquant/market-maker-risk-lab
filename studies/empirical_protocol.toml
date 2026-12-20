@@ -1,0 +1,57 @@
+id = "D01"
+status = "implemented_public_sample"
+market = "ESZ5"
+date = "2025-09-22"
+evidence_kind = "public_real_sample"
+coverage = "Approximately 00:00-16:00 UTC; one contract/date, not independent days"
+train_end = "2025-09-22T08:00:00Z"
+validation_end = "2025-09-22T12:00:00Z"
+replay_end = "2025-09-22T15:59:50Z"
+clock_ns = 1000000000
+label_horizon_ns = 100000000
+probe_stride = 50
+full_channel = false
+mbo_uncompressed_sha256 = "78583fb4f708f763b95f77cae4f84fdb9a9f823e6c46334b5332fb6828f450b4"
+reference_uncompressed_sha256 = "f004bc5d677837e05363fe294384d23723d82e505331325936c8b3144a34b252"
+final_independent_holdout = false
+fold_disclosure = "Folds set after inspecting sample coverage and label counts; chronological assessment, not an externally preregistered holdout"
+
+[book]
+checks = ["Exact direct visible BBO price/quantity on matched event keys", "Unmatched coverage", "Invariant/continuity audit"]
+falsification = "Any matched discrepancy or invalid reconstruction defeats the corresponding reconstruction claim"
+limitation = "Representations share a provider; no independent capture or full-depth/implied validation"
+
+[predictions]
+models = ["Logistic observed-order execution", "Ridge conditional first-fill markout", "Ridge unconditional next-clock return"]
+references = ["Training execution prior", "Training conditional markout mean", "Zero unconditional return"]
+training = "Every training label ends strictly before train_end; standardization fits train only"
+falsification = "No improvement over the declared reference defeats the corresponding score-improvement claim"
+limitation = "Observed participants' execution/repricing policy, not causal own-order fills"
+
+[generator]
+model = "Depth-bin event rates with 1 second pooled prior exposure; empirical size/side/add-offset histograms"
+seeds = [2500000, 2500001, 2500002]
+seconds_per_path = 60
+clock_points_per_path = 59
+reference = "First nonoverlapping held-out slices of equal clock length; validation/test distance is descriptive drift context"
+diagnostics = ["spread", "top-ten depth", "touch imbalance", "clock return", "absolute return", "imbalance-conditioned spread"]
+falsification = "Distribution gaps, missing conditional samples or exhausted observation coverage remain visible; no realism percentage"
+limitation = "No empirical agent-impact response, neural generator or full LOB-Bench certification"
+
+[replay]
+forecast_scales = [0.0, 0.5, 1.0]
+fill_scenarios = ["trade_through", "visible_queue"]
+selection = "Validation marked P&L within each scenario; retain every test row"
+maker_fee_cents = 100
+capital_cents = 10000000
+margin_per_unit_cents = 500000
+inventory_limit = 2
+gateway_ns = 1000000
+report_ns = 1000000
+fixed_fill_fee_grid_cents = [0, 100, 250, 500]
+falsification = "Signed-trade P&L mismatch, exceeded position bounds or leaked pending risk invalidate the replay"
+limitation = "Assumed costs and delays; no market response, no realised terminal exit, no true fill bounds"
+
+[performance]
+measurements = ["CSV/decompression/reconstruction wall time", "Atomic next() work percentiles", "Single-row model inference", "Valid provider capture-delay reservoir"]
+limitation = "Research host measurements and provider clock/transport effects, not venue order latency or proprietary firm benchmarks"

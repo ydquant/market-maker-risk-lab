@@ -15,13 +15,16 @@ The synthetic build now follows the computational layers in the [blueprint](blue
 10. Executable exit/recovery/capacity policies and all four fitted uncertainty heads.
 11. Selected 2×2 control interactions, full regime matrix and frozen-model replay.
 12. Fundamentals controls, options lifecycle, responsive scenarios and transfer tests.
+13. Exact real-feed reconstruction, chronological observed-order models, fitted event rates,
+    held-out fidelity, costed historical scenarios, own-report validation and local profiling.
 
 The [status matrix](status.md) distinguishes executable policies, controlled
 references and empirical extensions. The next scientific work is stronger evidence:
 longer repeated sessions, queue model sensitivity, alternative dependence structures,
-more precise activity matching, and eventual lawful event-data calibration. Market
-parameters, venue fees, transport, queue bounds and futures basis require measured
-inputs. No component is claimed empirically validated.
+more precise activity matching, and multi-day event-data calibration. The v0.5
+public ES sample establishes a narrow normalization and prediction assessment.
+Venue fees, own transport/queue behaviour, futures basis and live strategy value
+still require independent measured inputs; see the [acceptance gates](empirical.md#performance-and-remaining-acceptance-gates).
 
 Keep the project useful without paid data. Publish failed hypotheses and avoid
 renaming inspected evaluation seeds as new holdouts. Live routing is a separate

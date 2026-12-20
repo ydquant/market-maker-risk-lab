@@ -1,0 +1,29 @@
+{
+  "scope": "Public real samples; raw data stays private and is excluded from Git and workflow artifacts.",
+  "sources": [
+    {
+      "source": "https://hist.databento.com/v0/dataset/sample/download/glbx.mdp3/mbo?sample_type=futures",
+      "provider": "Databento",
+      "dataset": "GLBX.MDP3",
+      "schema": "mbo",
+      "evidence_kind": "public_real_sample",
+      "fetched_utc": "2026-12-20T15:46:01.658363+00:00",
+      "uncompressed_bytes": 493120508,
+      "uncompressed_sha256": "78583fb4f708f763b95f77cae4f84fdb9a9f823e6c46334b5332fb6828f450b4",
+      "file_sha256": "92e9f3754f65380824a883814d74c504123d9eeae062558c69dd7e7a593031a9",
+      "redistribution": "Raw sample remains private; only aggregate results enter Git."
+    },
+    {
+      "source": "https://hist.databento.com/v0/dataset/sample/download/glbx.mdp3/mbp-1?sample_type=futures",
+      "provider": "Databento",
+      "dataset": "GLBX.MDP3",
+      "schema": "mbp-1",
+      "evidence_kind": "public_real_sample",
+      "fetched_utc": "2026-12-20T15:45:49.689907+00:00",
+      "uncompressed_bytes": 350169102,
+      "uncompressed_sha256": "f004bc5d677837e05363fe294384d23723d82e505331325936c8b3144a34b252",
+      "file_sha256": "77681245fa90dc09cc99f72c17faa7dfd858f45408b0f3d383cf9bf67e197fee",
+      "redistribution": "Raw sample remains private; only aggregate results enter Git."
+    }
+  ]
+}
