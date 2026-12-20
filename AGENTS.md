@@ -45,3 +45,11 @@ Causal recovery detection uses delivered books. Exit admission includes pending
 exposure; capacity credits and fills have separate actual and observed balances.
 Do not change package source during a recorded rerun. Use the source fingerprint
 and frozen model records to reproduce an evaluated row, then check every metric.
+
+
+For fundamentals changes, run the F01-F09/N01 programme as well as the original
+studies and audit. Preserve older source-tagged results. Costs and quantity hedges
+must use per-instrument monetary tick values. Keep cash expenses, fractional accrual
+and economic capital cost separate. Options reuse exchange/ledger/risk machinery;
+Greeks are pretrade sensitivity bounds, not guarantees under jumps. Never rename a
+controlled MDP's utility or a specified impact kernel as empirical account profit.

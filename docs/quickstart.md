@@ -137,3 +137,29 @@ attribution. P03 and both R02 dependence variants are included. No server, exter
 JavaScript or paid feed is required. The [walkthrough](../notebooks/Research_Walkthrough.ipynb)
 can run in an existing Jupyter installation using this project's Python environment;
 all model logic stays in the package. Notebook/Jupyter is optional, not needed by CLI.
+
+## Fundamentals, options and cloud research
+
+The fundamentals guide describes the additional mechanisms and their units.
+
+    uv run mmrl frontier --steps 500 --episodes 20 --output artifacts/frontier.json.gz
+    uv run python scripts/summarize_frontier.py artifacts/frontier.json.gz --output artifacts/frontier.md
+    uv run mmrl options --steps 120 --output artifacts/options
+    uv run mmrl dashboard --run artifacts/options --output artifacts/options.html
+
+For full cohorts, run the GitHub Actions workflow named Full synthetic research.
+Its three independent jobs evaluate all original studies, F01–F09/N01 and the
+economic audit, and upload complete evidence artifacts. It can take hours; the
+ordinary tests are a shorter separate workflow.
+
+Equivalent local/cloud-terminal commands:
+
+    OPENBLAS_NUM_THREADS=1 uv run python scripts/run_full_frontier.py --steps 500 --episodes 100 --workers 2 --output artifacts/v04_frontier.json.gz
+    uv run python scripts/check_thread_consistency.py artifacts/v04_frontier.json.gz --output artifacts/v04_threads.json.gz
+    uv run python scripts/replay_frontier.py artifacts/v04_frontier.json.gz --study f08 --policy joint --output artifacts/frozen-options
+
+Replay restores every contract, configuration and frozen policy and compares all
+metrics. Old studies still require their source revision. To customise options,
+use OptionContract, OptionsSettings and OptionsSimulation from mmrl.derivatives.
+The generic execution-head calibration is restricted to millisecond world events;
+the options example uses a declared valuation/Greek model instead.

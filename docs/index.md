@@ -20,3 +20,5 @@
 - [Metric definitions](metrics.md): money, risk, service and finite-episode boundaries.
 
 - [Research frontier](research_frontier.md): checked 2025–2026 papers, current gaps and follow-on protocols.
+
+[Market Maker Fundamentals implementation guide](fundamentals.md).

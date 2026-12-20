@@ -1,12 +1,12 @@
 # Blueprint to implementation
 
-The original blueprint is an end-state research specification. The public v0.3
+The original blueprint is an end-state research specification. The public v0.4
 build implements its synthetic computational layers; real-market calibration and
 production infrastructure require evidence that is not available here.
 
 | Blueprint layer | Runnable implementation | Verification / boundary |
 |---|---|---|
-| Matching and event state | `exchange.py`, `simulation.py` | FIFO, finite fills, delayed truth/observations, coherent snapshots, cancel/fill races |
+| Matching and event state | `exchange.py`, `simulation.py` | FIFO/pro-rata, finite fills, delayed truth/observations, coherent snapshots, cancel/fill races |
 | Money, instruments, resources | `accounting.py`, `risk.py` | Cash/futures oracles, margin, finite counterparty budgets, shared pending boxes |
 | Analytical basis | `models.py`, `economics.py` | AS approximation, finite HJB and independent known-profit/loss oracle |
 | Synthetic data | `markets.py`, world scheduler | Multiple stress families, common random opportunities, disjoint cohorts; no empirical fit |
@@ -44,3 +44,11 @@ simulator-friction audit exhausts its five declared mechanisms.
 
 These are research extensions, not capabilities silently supplied by synthetic
 results. No public novelty guarantee can exclude undisclosed practitioner methods.
+
+
+The broader fundamentals mechanisms are implemented in v0.4 and mapped in the
+[fundamentals guide](fundamentals.md): explicit direction/news controls, funded
+economics, service obligations, continuing-world exit, noisy responsive competition,
+specified impact, shared-book options, numerical layouts and structural transfer.
+These are bounded synthetic mechanisms, not replications of every referenced paper
+or production adapters for every asset class.

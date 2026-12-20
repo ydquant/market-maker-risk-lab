@@ -491,7 +491,7 @@ def run_program(
     if source_metadata()["package_source_sha256"] != provenance["package_source_sha256"]:
         raise ValueError("Source changed during the study. Re-run the frozen package.")
     return {
-        "version": "0.3.0",
+        "version": source_metadata()["version"],
         "provenance": provenance,
         "environment": "synthetic_only",
         "empirical_calibration": False,

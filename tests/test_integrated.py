@@ -284,3 +284,21 @@ def test_capacity_policy_executes_its_single_unit_hedge(mode):
     result = sim.run()
     assert any(f["order_id"] == hedge[0]["order_id"] for f in result.fills)
     assert result.metrics["hedged_units"] >= 1
+
+
+def test_calibration_preserves_per_book_money_units_and_rejects_calendar_step_labels():
+    from mmrl.training import probe_config
+
+    template = Config(
+        symbols=("X", "Y"),
+        tick_values=(1, 5),
+        fee_values=((0, 1), (2, 3)),
+        news_steps=(200,),
+        joint_hedge_impact=True,
+        hedge=True,
+    )
+    probe = probe_config(1, 100, "simple", template)
+    assert probe.tick_values == (1, 5, 5) and probe.fee_values == ((0, 1), (2, 3), (2, 3))
+    assert probe.news_steps == () and not probe.joint_hedge_impact
+    with pytest.raises(ValueError):
+        probe_config(1, 100, "simple", replace(template, world_interval_ms=1000))

@@ -61,6 +61,11 @@ class FittedModel:
     cutoff: int
     samples: int
     residual_scale: float
+    precision: str = "float64"
+
+    def __post_init__(self) -> None:
+        if self.precision not in {"float64", "float32"}:
+            raise ValueError("Unknown inference precision.")
 
     @classmethod
     def restore(cls, record: dict[str, Any]) -> "FittedModel":
@@ -87,6 +92,7 @@ class FittedModel:
             int(record["cutoff"]),
             int(record["samples"]),
             float(record["residual_scale"]),
+            str(record.get("precision", "float64")),
         )
 
     def record(self) -> dict[str, object]:
@@ -98,15 +104,22 @@ class FittedModel:
             "cutoff": self.cutoff,
             "samples": self.samples,
             "residual_scale": self.residual_scale,
+            "precision": self.precision,
         }
 
     def predict(self, features: ArrayLike) -> NDArray[np.float64]:
-        x = np.asarray(features, dtype=float)
+        dtype = np.float32 if self.precision == "float32" else np.float64
+        x = np.asarray(features, dtype=dtype)
         if x.ndim == 1:
             x = x[None, :]
         if x.ndim != 2 or x.shape[1] != len(self.mean) or not np.isfinite(x).all():
             raise ValueError("Prediction features have the wrong schema or contain missing values.")
-        linear = self.coefficients[0] + ((x - self.mean) / self.scale) @ self.coefficients[1:]
+        beta = self.coefficients.astype(dtype, copy=False)
+        linear = (
+            beta[0]
+            + ((x - self.mean.astype(dtype, copy=False)) / self.scale.astype(dtype, copy=False))
+            @ beta[1:]
+        )
         return np.asarray(expit(linear) if self.logistic else linear, dtype=float)
 
 

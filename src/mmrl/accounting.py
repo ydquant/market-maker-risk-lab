@@ -8,7 +8,7 @@ from mmrl.core import Fill, Instrument, Snapshot, positive_int
 
 @dataclass
 class CashLedger:
-    cash: int
+    cash: int | Fraction
     instruments: dict[str, Instrument]
     allow_short: bool = False
     positions: dict[str, int] = field(default_factory=dict)

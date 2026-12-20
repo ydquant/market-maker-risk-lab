@@ -1,7 +1,9 @@
 # Current status
 
-Version 0.3 audits the simulator's economics and connects the remaining research
-models to executable orders. The [blueprint](blueprint.md) is the research
+Version 0.4 implements the project mechanisms from Market Maker Fundamentals:
+continued-market exits, directional/news controls, financing, responsive competitors,
+impact-aware hedging, options, numerical sensitivity and structural transfer.
+The source is tested; full cloud cohorts are recorded separately from implementation. The [blueprint](blueprint.md) is the research
 specification; this matrix records the implementation. All evidence is synthetic.
 No real ES/NQ event data, empirical calibration or live trading edge is claimed.
 
@@ -39,9 +41,31 @@ out private practitioner use. An exact finite-menu/finite-state optimum is only
 optimal within its specified model. Capacity DP deployment is a receding policy
 approximation, not a proof of optimality for the full exchange.
 
-Historical adapters, measured transport, venue-specific queue inference, calibrated
-margin/borrow/basis risk, strategic competitor learning and live routing require
+Historical adapters, measured transport, venue-specific queue inference, empirical
+margin/borrow/basis calibration and live routing require
 new evidence and engineering. These remain outside the available synthetic scope.
 
-Terminal exits drain against the finite terminal book after exogenous world events
-stop. Continued-market unwind risk is outside that boundary; see [metrics](metrics.md).
+Terminal-book exits remain available for reproducing the earlier experiment.
+A configurable continued-world unwind now replenishes liquidity and evolves prices
+through a declared censoring horizon. Report-only runoff follows that horizon;
+open residuals remain marked and censored. See [fundamentals](fundamentals.md).
+
+## Fundamentals and frontier mechanisms
+
+| ID | Runnable implementation | Boundary |
+|---|---|---|
+| F01 | Full synthetic order-event export, distribution/conditional markout diagnostics, visible/blind injections | Specified impact kernel, no empirical LOB-Bench score |
+| F02 | Continuing price/flow/replenishment during executable unwind | Finite declared horizon and retained censoring |
+| F03 | Causal unconditional trend, target inventory, training-exposure-selected aggressive control | Unmatched evaluation exposure is explicit |
+| F04 | Actual float32 heads, batch/scalar/permuted inference, action margins and path comparisons | Separate fresh-process CPU thread check; no GPU guarantee |
+| F05 | Borrow/funding, cash yield, operations, economic capital cost, service and descriptive Pareto grid | Assumed rates; actual inventory/collateral capital, not regulatory capital |
+| F06 | Noisy competitor with quote-derived belief updates; four-cell disclosure comparison | Specified learning rule, not an equilibrium theorem |
+| F07 | Linear permanent/exponential transient response, block cost and finite joint quote/hedge control | Local-model optimum; independent kernel round-trip tests |
+| F08 | European options share the exchange/account; Greeks, integer hedges and settlement | American CRR and physical exercise are separately tested building blocks |
+| F09 | Diffusion, queue-conditioned Poisson and self-exciting transfer; exact MDP/Q-learning benchmark | Synthetic transfer and controlled utility, not empirical policy validation |
+| N01 | Known announcement times, hidden jump realisation, size/spread/hedge alternatives | No universal flattening rule or measured event calibration |
+
+Operational scenarios include stale feeds, gateway outages, trading halts and a
+kill switch. Pending orders retain liability until exchange reports resolve.
+The [fundamentals guide](fundamentals.md) maps the broader discussion to these
+implementations and their data/contract boundaries.

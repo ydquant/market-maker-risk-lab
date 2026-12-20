@@ -27,5 +27,6 @@ renaming inspected evaluation seeds as new holdouts. Live routing is a separate
 engineering project, not the next checkbox for a CV research repository.
 
 The [research-frontier map](research_frontier.md) connects the supplied recent
-literature to nine explicit follow-on protocols. These are separate from v0.3
-completion, with numerical consistency covered only by a bounded current diagnostic.
+literature to the nine frontier protocols now implemented in v0.4, alongside a
+scheduled-news study. Their empirical/hardware/venue validation boundaries remain
+explicit in the fundamentals guide.

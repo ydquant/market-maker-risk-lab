@@ -1,6 +1,13 @@
 # Validation
 
-The v0.3 release check on Python 3.12.16 passed **226 tests** with **96.84%
+The v0.4 source preflight passed **344 tests with 97.39% branch-inclusive coverage**.
+New checks cover option parity/Greeks/settlement, cash/futures financing, multiplier
+hedges, linear impact round trips, pro-rata conservation, causal operational guards,
+every frontier protocol and pooled-cohort aggregation. Full cloud evidence and
+remote checks are recorded alongside the release.
+
+
+The archived v0.3 release check on Python 3.12.16 passed **226 tests** with **96.84%
 branch-inclusive coverage** (2,626/2,681 statements and 904/964 branch exits).
 Strict typing, lint, formatting, documentation links, a fresh-namespace notebook,
 wheel/source builds and installed-wheel frozen replay also passed. GitHub CI runs

@@ -1,5 +1,23 @@
 # Changes
 
+## 0.4.0 — 20 December 2026
+
+Implement the fundamentals research mechanisms on the shared exchange: continued
+market exits, causal directional targets, news controls, financing/cash yield,
+service obligations, noisy responsive competitors and specified hedge impact.
+Add pro-rata allocation, per-book monetary ticks/fees and operational outage,
+stale-feed, halt and kill-switch scenarios.
+
+Options reuse execution/accounting and add valuation, Greeks, pending sensitivity
+bounds, integer hedges and settlement. Independent parity, finite-difference,
+exercise and impact-cost oracles check the mathematics. A controlled quote MDP
+provides an exact objective-matched reference for tabular learning.
+
+The frontier runner, frozen replay, several-horizon diagnostics, CPU numerical
+matrix, complete cloud workflow and fundamentals guide accompany the new source.
+Historical evidence is preserved; empirical calibration and production status are
+not claimed.
+
 ## 0.3.0 — 20 December 2026
 
 The economic audit now precedes model comparisons. The competitive baseline has

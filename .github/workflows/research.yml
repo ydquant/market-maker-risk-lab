@@ -1,0 +1,54 @@
+name: Full synthetic research
+
+on:
+  push:
+    branches: ['work/fundamentals-v04']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  research:
+    name: ${{ matrix.study }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      OPENBLAS_NUM_THREADS: 1
+      OMP_NUM_THREADS: 1
+    strategy:
+      fail-fast: false
+      matrix:
+        study: [models, frontier, audit]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          python-version: '3.12'
+          enable-cache: true
+      - run: uv sync --frozen --extra dev --extra plots
+      - name: Run all original models and portfolio studies
+        if: matrix.study == 'models'
+        run: |
+          uv run python scripts/run_full_program.py --steps 1000 --train-episodes 16 --test-episodes 100 --workers 2 --seed-start 93000 --output artifacts/v04_results.json.gz
+          uv run python scripts/summarize_program.py artifacts/v04_results.json.gz --output artifacts/v04_results.md --figure artifacts/v04_study_results.svg
+          uv run python scripts/plot_regimes.py artifacts/v04_results.json.gz --output artifacts/v04_regimes.svg
+          uv run python scripts/replay_study.py artifacts/v04_results.json.gz --study r05 --output artifacts/model-replay
+      - name: Run fundamentals and frontier studies
+        if: matrix.study == 'frontier'
+        run: |
+          uv run python scripts/run_full_frontier.py --steps 500 --episodes 100 --workers 2 --seed-start 920000 --output artifacts/v04_frontier.json.gz
+          uv run python scripts/summarize_frontier.py artifacts/v04_frontier.json.gz --output artifacts/v04_frontier.md --figure artifacts/v04_frontier.svg
+          uv run python scripts/check_thread_consistency.py artifacts/v04_frontier.json.gz --output artifacts/v04_threads.json.gz
+          uv run python scripts/replay_frontier.py artifacts/v04_frontier.json.gz --study f08 --policy joint --output artifacts/options-replay
+      - name: Run the complete economic audit
+        if: matrix.study == 'audit'
+        run: |
+          uv run python scripts/run_full_audit.py --steps 1000 --seeds 32 --workers 2 --output artifacts/v04_audit.json.gz
+          uv run python scripts/summarize_audit.py artifacts/v04_audit.json.gz --output artifacts/v04_audit.md
+          uv run python scripts/plot_audit.py artifacts/v04_audit.json.gz --output artifacts/v04_audit.svg
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ${{ matrix.study }}-v04
+          path: artifacts/
+          retention-days: 30

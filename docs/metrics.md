@@ -1,7 +1,7 @@
 # Metrics and interpretation
 
 Money is in cents, prices in ticks and event times in nanoseconds. Configuration
-transport delays are in milliseconds. One world step is one millisecond.
+transport delays are in milliseconds. World intervals default to one millisecond and are configurable; options use five minutes.
 `tick_cents` converts a price tick per unit into money.
 
 | Metric | Definition |
@@ -29,30 +29,55 @@ transport delays are in milliseconds. One world step is one millisecond.
 | `liquidity_shocks`, `liquidity_recoveries` | Causal delivered-book episode counts from the recovery detector |
 
 Execution components sum to total execution edge. Holding P&L + execution edge −
-fees equals net P&L exactly before presentation conversion to floats. Fees and later
+fees − posted financing expense − block-impact cost equals net P&L exactly before
+presentation conversion to floats. Fees and later
 markouts must not be added again to realised account P&L. Quote notional-time counts
 venue-live liquidity: pending-new orders have not supplied liquidity yet; a pending
 cancel continues to count while the order remains exchange-live. Both still reserve risk.
 
 ## Episode boundaries
 
-The declared exogenous world stops at the episode horizon. Pending exchange/feed/
-report messages and executable terminal exits then drain against the terminal book;
-hedge-capacity credits can continue during their bounded runoff. There are no new
-exogenous price innovations or supplier replenishments after the world stops.
-Consequently terminal execution measures finite-book/transport costs conditional
-on that terminal state, not market-price risk during a continued real-world unwind.
-The exit/recovery models and short-session tail statistics inherit this boundary.
-This assumption is part of the synthetic model, not an empirical liquidation guarantee.
+With zero unwind steps, the exogenous world stops at the quoting horizon and
+pending messages/exits drain against the finite terminal book. With continued-world
+unwind enabled, price, flow and replenishment events continue through the additional
+declared horizon while executable exits retry. No new maker decisions are allowed
+after quoting stops. Pending order liability remains until reports resolve.
+
+The world eventually stops at the configured censoring horizon; report-only runoff
+then drains. This is a finite synthetic exit study, not an infinite-horizon or
+empirically calibrated liquidation guarantee. Both terminal assumptions remain
+available for paired sensitivity tests.
 
 If an exit cannot complete, the remaining position stays marked. A one-sided book
 retains its last valid external midpoint and reports a stale-mark flag. Net P&L
 must not be presented as fully realised cash when residual inventory is nonzero.
 
-Configured net P&L includes trading, hedge and exit fees. Funding, stock borrow and
-operating expenses are zero in the current world. Capital/margin are constraints,
-not an opportunity-cost expense. Broader economic profit requires separately
-specified charges, as recorded in the [research map](research_frontier.md).
+Configured net P&L includes actual trading/hedge/exit fees, posted funding/borrow/
+operating expense, credited cash yield and block-impact cost. Defaults can set
+these frictions to zero; the fundamentals studies specify them explicitly.
+Economic profit additionally subtracts unposted net financial accrual and the
+declared capital opportunity cost. Capital opportunity cost is not also debited
+from the ledger. Rates use ACT/365.25 and rational accrual.
+
+| Additional metric | Definition |
+|---|---|
+| financing_cost_cents | Net posted expense; can be negative after interest income |
+| interest_income_cents | Posted positive-cash yield, already included in net financing |
+| impact_cost_cents | Actual within-block adjustment on aggressive own fills |
+| accrual_remainder_cents | Signed unposted expense minus unposted income |
+| economic_pnl_cents | Account P&L minus net unposted accrual and capital opportunity cost |
+| capital_cent_seconds | Actual gross cash inventory or fixed futures collateral integrated over the cost horizon |
+| signed_inventory_unit_seconds | Signed actual inventory-time; useful for directional exposure matching |
+| two_sided_service_fraction | Fraction of eligible time with actual bid and ask orders live |
+| obligation_breached | Supplied service below the configured eligible-time requirement |
+| exit_censored | Nonflat inventory remains after the declared exit/report horizon |
+| time_to_flat_ms | Time after quoting stop until flat and own orders resolved; minus one when not reached |
+| kill_switch_triggered | Scheduled emergency cancellation was activated |
+
+Several-horizon fill markouts use world-sampled external marks, without extending
+censored horizons. They report per-unit cents and delivered-imbalance bins. Prices
+are never differenced across instruments. Markouts are diagnostics and do not enter
+realised P&L a second time.
 
 ## Comparisons
 

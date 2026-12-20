@@ -99,10 +99,9 @@ def validate_forecasts(
             if order["purpose"] == "hedge" and fills and calibration.forecasts.hedge is not None:
                 quantity = sum(f["quantity"] for f in fills)
                 price = sum(f["price"] * f["quantity"] for f in fills) / quantity
-                target = (
-                    order["side"] * (price - order["observed_mid"])
-                    + sim.config.taker_fee_cents / sim.config.tick_cents
-                )
+                target = order["side"] * (price - order["observed_mid"]) + sim.fee_rate(
+                    order["symbol"], False
+                ) / sim.tick_value(order["symbol"])
                 hedge_errors.append(
                     abs(float(calibration.forecasts.hedge.predict(order["features"])[0]) - target)
                 )
@@ -148,8 +147,29 @@ def validate_forecasts(
 
 
 def probe_config(seed: int, steps: int, family: str, template: Config | None = None) -> Config:
+    base = template or baseline_config(steps)
+    if base.world_interval_ms != 1:
+        raise ValueError("Execution-head calibration requires millisecond world events.")
+    ticks = (
+        tuple(base.tick_values[min(i, len(base.tick_values) - 1)] for i in [0, 1, 1])
+        if base.tick_values
+        else ()
+    )
+    fees = (
+        tuple(base.fee_values[min(i, len(base.fee_values) - 1)] for i in [0, 1, 1])
+        if base.fee_values
+        else ()
+    )
     return replace(
-        template or baseline_config(steps),
+        base,
+        tick_values=ticks,
+        fee_values=fees,
+        joint_hedge_impact=False,
+        news_steps=tuple(t for t in base.news_steps if t < steps),
+        interventions=(),
+        kill_at_step=None,
+        directional_only=False,
+        signal_mode="none",
         steps=steps,
         initial_inventory=(),
         hedge=False,
@@ -261,16 +281,16 @@ def calibrate(
             if order["purpose"] == "hedge" and fills:
                 quantity = sum(f["quantity"] for f in fills)
                 price = sum(f["price"] * f["quantity"] for f in fills) / quantity
-                cost = (
-                    order["side"] * (price - order["observed_mid"])
-                    + sim.config.taker_fee_cents / sim.config.tick_cents
-                )
+                cost = order["side"] * (price - order["observed_mid"]) + sim.fee_rate(
+                    order["symbol"], False
+                ) / sim.tick_value(order["symbol"])
                 rows["hedge"].append({**common, "target": cost})
         history = {
             symbol: [m for _, s, m in sim.mark_history if s == symbol] for symbol in ("A", "B")
         }
         # Non-overlapping horizon returns reduce asynchronous one-step covariance bias.
         values = np.asarray([history[s] for s in ("A", "B")])[:, ::covariance_horizon]
+        values *= np.array([sim.tick_value(s) for s in ("A", "B")])[:, None]
         changes.extend(np.diff(values, axis=1).T.tolist())
         for symbol in ("A", "B"):
             recovery_rows.extend(sim.recovery[symbol].rows)
@@ -281,6 +301,12 @@ def calibrate(
             policy="none",
             hedge_probes=False,
             symbols=("A",),
+            tick_values=()
+            if template is None or not template.tick_values
+            else (template.tick_values[0],),
+            fee_values=()
+            if template is None or not template.fee_values
+            else (template.fee_values[0],),
             background_size=2 if session % 2 else 12,
             market_family="thin" if session % 2 else family,
         )

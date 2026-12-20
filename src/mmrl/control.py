@@ -1,6 +1,7 @@
 """Finite-action quoting and queue values. Optimality is relative to these models."""
 
-from dataclasses import dataclass
+import math
+from dataclasses import dataclass, field
 from functools import lru_cache
 
 import numpy as np
@@ -45,6 +46,7 @@ class OptimalQuoter:
     typed_uncertainty: bool = False
     uniform_uncertainty: bool = False
     inventory_horizon: float = 0.2
+    last_margin: float = field(default=0.0, init=False)
 
     def __post_init__(self) -> None:
         values = [
@@ -76,12 +78,15 @@ class OptimalQuoter:
         fee: float,
         cancel_delay: float,
         risk_inventory: float | None = None,
+        inventory_target: float = 0.0,
     ) -> QuoteDecision:
         snap = features.last
         if snap is None or snap.mid is None:
             raise ValueError("Quoting requires a delivered two-sided book.")
         mid, variance = float(snap.mid), features.variance_rate
-        risk_position = inventory if risk_inventory is None else risk_inventory
+        if not np.isfinite([inventory, inventory_target]).all():
+            raise ValueError("Inventory and target must be finite.")
+        risk_position = (inventory if risk_inventory is None else risk_inventory) - inventory_target
         loss_per_unit = 2.33 * np.sqrt(max(variance, 1) * self.horizon) + 1
         limit = (
             max(1, min(hard_limit, int(self.inventory_budget / loss_per_unit)))
@@ -157,6 +162,7 @@ class OptimalQuoter:
                 )
                 actions[side].append((price, quantity, float(value), float(probability)))
         best: QuoteDecision | None = None
+        values = []
         for bid, buy_size, buy_value, buy_probability in actions[1]:
             for ask, sell_size, sell_value, sell_probability in actions[-1]:
                 if buy_size and sell_size and bid >= ask:
@@ -169,11 +175,14 @@ class OptimalQuoter:
                     * (buy_probability * sell_probability * buy_size * sell_size)
                 )
                 value = buy_value + sell_value + cross
+                values.append(float(value))
                 decision = QuoteDecision(bid, ask, buy_size, sell_size, value, limit)
                 if best is None or value > best.value:
                     best = decision
         if best is None:
             raise AssertionError("The no-quote action must always be available.")
+        ordered = sorted(values, reverse=True)
+        self.last_margin = ordered[0] - ordered[1] if len(ordered) > 1 else float("inf")
         return best
 
     def quote_lifetime(self, features: CausalFeatures, now: int) -> float:
@@ -209,12 +218,15 @@ def choose_hedge(
     cost: float,
     risk_weight: float,
     limit: int,
+    impact: float = 0.0,
 ) -> int:
     if (
-        not np.isfinite([inventory, hedge, covariance, hedge_variance, cost, risk_weight]).all()
+        not np.isfinite(
+            [inventory, hedge, covariance, hedge_variance, cost, risk_weight, impact]
+        ).all()
         or type(limit) is not int
         or hedge_variance <= 0
-        or min(cost, risk_weight, limit) < 0
+        or min(cost, risk_weight, limit, impact) < 0
     ):
         raise ValueError("Invalid hedge variance, cost or bound.")
     candidates = range(-limit, limit + 1)
@@ -223,6 +235,7 @@ def choose_hedge(
         residual = hedge + change
         return (
             cost * abs(change)
+            + impact * change**2 / 2
             + risk_weight
             * (hedge_variance * residual**2 + 2 * inventory * residual * covariance)
             / 2
@@ -240,3 +253,80 @@ def queue_risk_cost(
     if side not in [-1, 1] or not np.isfinite(inventory + penalty) or penalty < 0:
         raise ValueError("Invalid inventory risk parameters.")
     return float(penalty * (2 * inventory * side * first + second) / 2)
+
+
+def joint_quote_hedge(
+    mid: float,
+    inventory: int,
+    hedge: int,
+    variance: float,
+    covariance: float,
+    hedge_variance: float,
+    hedge_cost: float,
+    impact: float,
+    risk_weight: float,
+    size: int,
+    inventory_limit: int,
+    hedge_limit: int,
+    max_distance: int = 4,
+) -> QuoteDecision:
+    """One-step joint quote/hedge problem with four independent fill outcomes.
+
+    Costs and variances are in quote-tick units. This is a declared local model,
+    not an optimal policy for the whole asynchronous exchange.
+    """
+    if (
+        not np.isfinite(
+            [mid, variance, covariance, hedge_variance, hedge_cost, impact, risk_weight]
+        ).all()
+        or mid <= 0
+        or min(variance, hedge_variance, hedge_cost, impact, risk_weight) < 0
+        or any(
+            type(x) is not int or x < 0 for x in [size, inventory_limit, hedge_limit, max_distance]
+        )
+        or covariance**2 > variance * hedge_variance + 1e-8
+    ):
+        raise ValueError("Invalid joint control inputs or covariance.")
+    actions = [(0, 0)] + [(d, n) for d in range(1, max_distance + 1) for n in range(1, size + 1)]
+    best: QuoteDecision | None = None
+    cache: dict[int, float] = {}
+
+    def hedge_value(position: int) -> float:
+        if position not in cache:
+            cache[position] = min(
+                hedge_cost * abs(u)
+                + impact * u**2 / 2
+                + risk_weight
+                * (
+                    variance * position**2
+                    + hedge_variance * (hedge + u) ** 2
+                    + 2 * covariance * position * (hedge + u)
+                )
+                / 2
+                for u in range(-hedge_limit, hedge_limit + 1)
+            )
+        return cache[position]
+
+    reference = hedge_value(inventory)
+    for bd, buy in actions:
+        for ad, sell in actions:
+            if max(abs(inventory + buy), abs(inventory - sell)) > inventory_limit:
+                continue
+            pb, pa = math.exp(-0.6 * bd) if buy else 0.0, math.exp(-0.6 * ad) if sell else 0.0
+            value = 0.0
+            for b, a in [(0, 0), (1, 0), (0, 1), (1, 1)]:
+                probability = (pb if b else 1 - pb) * (pa if a else 1 - pa)
+                value += probability * (
+                    b * buy * (mid - math.floor(mid - bd))
+                    + a * sell * (math.ceil(mid + ad) - mid)
+                    - hedge_value(inventory + b * buy - a * sell)
+                    + reference
+                )
+            decision = QuoteDecision(
+                max(1, math.floor(mid - bd)), math.ceil(mid + ad), buy, sell, value, inventory_limit
+            )
+            if best is None or value > best.value:
+                best = decision
+    if best is None:
+        raise ValueError("Initial joint inventory is outside the configured limit.")
+    return best

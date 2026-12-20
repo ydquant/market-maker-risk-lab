@@ -9,11 +9,17 @@ A personal quantitative research project by Youp Duvekot. It combines an auditab
 FIFO exchange, fitted quoting models, shared portfolio risk and fifteen synthetic
 studies. It is independent of the community strategy project.
 
-**Version 0.3 starts with economics:** a competitive baseline, an independent
+**Version 0.4 extends the economics baseline:** a competitive baseline, an independent
 analytical profit oracle and a complete simulator-friction audit. Six experiments,
 four portfolio studies and five exploratory research ideas run on the same exchange.
 Exit, recovery and future-capacity controls now affect executable orders. All four
 price/fill/latency/hedge forecast families are fitted on separate training episodes.
+
+The [fundamentals guide](docs/fundamentals.md) covers the new directional/news
+policies, continued-market exits, financing, responsive competitors, market impact
+and shared-account options. Nine frontier protocols and the scheduled-news study
+now have runnable synthetic models. A full GitHub cloud workflow retains their
+complete evidence as artifacts before release publication.
 
 All market data is generated locally. Synthetic profit establishes functioning
 mechanics under stated assumptions; it does not establish a live trading edge,
@@ -29,6 +35,8 @@ uv run mmrl demo --seed 42 --output artifacts/demo --plot
 uv run mmrl dashboard --run artifacts/demo --output artifacts/replay.html
 uv run mmrl demo --policy optimal --fit --seed 42 --output artifacts/fitted
 uv run mmrl research --output artifacts/research.json
+uv run mmrl frontier --steps 500 --episodes 20 --output artifacts/frontier.json.gz
+uv run mmrl options --steps 120 --output artifacts/options
 ```
 
 Python 3.12+ is required. No exchange account, API key or market-data subscription
@@ -38,7 +46,7 @@ full-cohort runs and exact replay from frozen models. A restartable
 [walkthrough notebook](notebooks/Research_Walkthrough.ipynb) explains the economics,
 loss attribution, controls and portfolio evidence.
 
-## Evidence
+## Historical v0.3 evidence
 
 The [economic audit](studies/v03_audit.md) checks a market with known expected
 profit and loss, then evaluates all 32 combinations of informed flow, transport,

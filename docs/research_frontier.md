@@ -3,8 +3,10 @@
 Primary-source check: 20 December 2026. This note responds to the research supplied
 with the project. Publication status, numerical claims and implementation status
 are separate. The current [status matrix](status.md) describes executable v0.3;
-the [follow-on protocols](../studies/frontier_protocols.toml) below are proposals.
-They do not silently become additional completed experiments.
+the [frontier protocols](../studies/frontier_protocols.toml) define the v0.4
+synthetic implementations. The [fundamentals guide](fundamentals.md) maps each
+mechanism to code and tests. Source implementation, completed cohort evidence
+and real-market validation remain separate.
 
 ## Checked reading list
 
@@ -27,28 +29,28 @@ remain leads rather than implementations or replicated findings. For example,
 verified primary abstract, but its OTC client-flow model is not our exchange model.
 No guarantee of previously unknown/private-practitioner originality is made.
 
-## What the current simulator actually demonstrates
+## What the current simulator demonstrates
 
-| Capability | Current evidence | Gap exposed by this reading |
+| Capability | v0.4 implementation | Remaining evidence boundary |
 |---|---|---|
-| Matching and queues | Finite FIFO, partial fills, cancellation races, delayed state, reservations and conservation oracles | Other allocation rules and venue-specific queue inference |
-| Synthetic distributions | Several controlled volatility/depth/delay families | No observed order-event reference, LOB-Bench score or independently calibrated generator |
-| Response to our orders | Shared finite book, consumed depth, changed book state and funded counterparties | No calibrated permanent impact, strategic competitor learning or visible/blind response benchmark |
-| Forecast economics | Fill probability plus conditional future value, latency and hedge-cost ensembles | No separate unconditional directional forecast/explicit target-inventory experiment |
-| Risk and costs | Actual transaction/hedge/exit costs, shared capital constraints and synthetic margin | Financing, borrow, capital opportunity costs and operating expenses are not charged |
-| Hedging | Actual cross-book fills and basis outcomes | No jointly solved impact-aware quote/hedge control or options surface |
-| Reproducibility | Frozen models, source/config hashes, exact replay and prediction batch checks | Cross-layout quote-decision sensitivity is a bounded diagnostic, not universal hardware invariance |
-| Service | Fill volume, quote-time and activity comparisons | No designated-market-maker quoting obligation model |
-| End of episode | Delayed executable runoff against a finite terminal book | Continued-market unwind dynamics require a separate protocol; see [metrics](metrics.md) |
+| Execution | FIFO/pro-rata, finite fills, raw events, delayed reports and conservative reservations | Venue-specific reconstruction and empirical queues |
+| Market distributions | Diffusion, queue-conditioned Poisson and self-exciting structures; conditional diagnostics | No observed reference or empirical LOB-Bench score |
+| Response | Visible/blind injection, specified impact, noisy quote-updating competitor | Not calibrated emergent impact or strategic equilibrium |
+| Direction | Unconditional trend, conditional fill/value models, inventory targets and aggressive exposure control | Evaluation matching can fail and is retained |
+| Economics | Transaction, borrow/funding, yield, operating and capital costs; quote service | Assumed rates/collateral; not firm-wide regulatory capital |
+| Options | Common-surface European calls/puts, Greeks, shared execution and expiry | No American exercise game or empirical volatility surface |
+| Unwind | Continuing world through a finite exit horizon | Residuals/censoring remain; no infinite-horizon claim |
+| Numerics | Scalar/batch/permutation/float32 plus fresh CPU processes | No universal precision/hardware guarantee |
 
-Different parameter families sharing the same structural rules are useful stress
-tests, but not independent confirmation that the market model is correct. Without
-real order-event data, we can establish accounting, causal visibility, controlled
-response and assumption sensitivity. We cannot certify empirical realism or NQ/ES profitability.
+Different structural generators test sensitivity, not empirical realism. Without
+real order-event data, these results establish accounting, causal visibility,
+controlled response and dependence on assumptions. They do not certify ES/NQ profitability.
 
-## Follow-on experiments and acceptance tests
+## Experiment definitions and acceptance tests
 
-These are project proposals motivated by the reading, not paper replications.
+These protocols motivated the runnable v0.4 mechanisms. They are not paper
+replications. Empirical comparison, larger neural generators and hardware/venue
+coverage remain separate research questions.
 
 **F01 — Distribution and response validation.** Export spread/depth/imbalance,
 message intervals, sizes, signed-flow persistence, return tails, volatility
@@ -117,7 +119,7 @@ learner should match the solved optimum within sampling error. Our capacity DP a
 economic oracle provide starting reference fixtures; neither is the full exchange's
 true optimal market-making policy.
 
-Suggested order is F01/F04 → F02/F03/F05 → F06/F07 → F08, with F09 throughout.
+The implementation follows F01/F04 → F02/F03/F05 → F06/F07 → F08, with F09 throughout.
 Queue-reactive/event models are a sensible intermediate step before large neural
 generators. Learned generators, RL and additional asset classes should earn their
 complexity through these controls. Current published cohorts stay available as

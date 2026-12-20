@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from mmrl import __version__
 from mmrl.artifacts import write_run
 from mmrl.cli import main
 from mmrl.control import OptimalQuoter
@@ -43,7 +44,7 @@ def test_complete_programme_preserves_folds_and_every_study(programme):
                 assert r["net_pnl_cents"] == (
                     r["holding_pnl_cents"] + r["execution_edge_cents"] - r["fees_cents"]
                 )
-    assert programme["provenance"]["version"] == "0.3.0"
+    assert programme["provenance"]["version"] == __version__
     assert len(programme["provenance"]["package_source_sha256"]) == 64
     json.dumps(programme, allow_nan=False)
 
@@ -201,7 +202,7 @@ def test_cli_configuration_research_and_fitted_run(tmp_path, capsys, monkeypatch
     monkeypatch.setattr(cli, "run_program", lambda *args, **kwargs: programme)
     target = tmp_path / "suite.json"
     main(["research", "--output", str(target)])
-    assert json.loads(target.read_text())["version"] == "0.3.0"
+    assert json.loads(target.read_text())["version"] == __version__
     for args in [
         ["research", "--output", str(target)],
         ["run", "--config", str(tmp_path / "absent"), "--output", str(tmp_path / "x")],

@@ -1,12 +1,17 @@
 """A reference FIFO exchange. All orders compete for the same finite volume."""
 
 from collections import defaultdict
+from itertools import groupby
 
 from mmrl.core import Fill, Instrument, Order, Side, Snapshot, Status, positive_int
 
 
 class Exchange:
-    def __init__(self, instruments: list[Instrument]) -> None:
+    def __init__(self, instruments: list[Instrument], matching: str = "fifo") -> None:
+        if matching not in {"fifo", "pro_rata"}:
+            raise ValueError("Unknown matching rule.")
+        self.matching = matching
+        self.halted = False
         self.instruments = {i.symbol: i for i in instruments}
         if not instruments or len(self.instruments) != len(instruments):
             raise ValueError("Instrument names must be nonempty and unique.")
@@ -46,6 +51,33 @@ class Exchange:
             tuple(sorted(levels[Side.SELL].items())),
         )
 
+    def allocations(self, opposite: list[Order], incoming: Order) -> list[tuple[Order, int]]:
+        if self.matching == "fifo":
+            return [(order, order.remaining) for order in opposite]
+        result = []
+        available = incoming.remaining
+        for price, orders in groupby(opposite, key=lambda order: order.price):
+            if not available or incoming.side * (incoming.price - price) < 0:
+                break
+            level = list(orders)
+            own = next((order for order in level if order.owner == incoming.owner), None)
+            if own is not None:
+                result.append((own, available))
+                break
+            total = sum(order.remaining for order in level)
+            quantity = min(available, total)
+            sizes = [quantity * order.remaining // total for order in level]
+            remainder = quantity - sum(sizes)
+            priority = sorted(
+                range(len(level)),
+                key=lambda i: (-(quantity * level[i].remaining % total), level[i].sequence),
+            )
+            for i in priority[:remainder]:
+                sizes[i] += 1
+            result.extend((order, size) for order, size in zip(level, sizes, strict=True) if size)
+            available -= quantity
+        return result
+
     def submit(
         self,
         order_id: str,
@@ -76,18 +108,18 @@ class Exchange:
             order_id, owner, symbol, side, price, quantity, quantity, time, self._sequence
         )
         self.orders[order_id] = order
-        if post_only and opposite and side * (price - opposite[0].price) >= 0:
+        if self.halted or (post_only and opposite and side * (price - opposite[0].price) >= 0):
             order.status = Status.REJECTED
             return order, []
         fills = []
-        for resting in opposite:
+        for resting, allocated in self.allocations(opposite, order):
             if order.remaining == 0 or side * (price - resting.price) < 0:
                 break
             # Cancel the incoming remainder rather than trade with ourselves.
             if resting.owner == owner:
                 order.status = Status.CANCELLED
                 break
-            size = min(order.remaining, resting.remaining)
+            size = min(order.remaining, resting.remaining, allocated)
             self._trade += 1
             for matched, maker in [(resting, True), (order, False)]:
                 fills.append(
@@ -135,6 +167,8 @@ class Exchange:
         order.remaining = remaining
 
     def ahead(self, order_id: str) -> int:
+        if self.matching != "fifo":
+            raise ValueError("FIFO queue volume is undefined under pro-rata allocation.")
         order = self.orders[order_id]
         return sum(
             o.remaining

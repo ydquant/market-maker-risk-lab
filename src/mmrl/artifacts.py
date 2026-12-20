@@ -79,6 +79,8 @@ def write_run(result: Result, directory: Path) -> None:
         "equity.json": result.equity,
         "orders.json": result.orders,
         "fills.json": result.fills,
+        "market_events.json": result.market_events,
+        "market_marks.json": result.market_marks,
         "audit.json": result.audit,
         "models.json": result.models,
     }
@@ -96,7 +98,7 @@ def write_run(result: Result, directory: Path) -> None:
         "tick_cents": result.config.tick_cents,
         "margin_per_unit_cents": result.config.margin_per_unit,
         "empirically_calibrated": False,
-        "borrowing": "synthetic, zero cost, bounded by inventory and gross limits",
+        "borrowing": "synthetic, configured accrual rates, bounded by inventory and gross limits",
         "background_agents": "finite shared-book participants with cash/inventory reservations",
         "participant_capital_cents": result.config.participant_capital_cents,
         "external_valuation": result.config.external_valuation,
@@ -112,7 +114,7 @@ def write_run(result: Result, directory: Path) -> None:
         "# Synthetic run\n\n"
         "This is an execution demonstration, not evidence of live profitability.\n\n"
         "| Metric | Value |\n|---|---:|\n" + rows + "\n\n"
-        "P&L is reconciled as holding P&L + execution edge - fees. "
+        "P&L is reconciled as holding P&L + execution edge - fees - financing - impact costs. "
         "An unfilled exit remains visible in residual inventory.\n",
         encoding="utf-8",
     )

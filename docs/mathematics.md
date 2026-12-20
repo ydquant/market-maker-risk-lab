@@ -321,3 +321,97 @@ oracle: its quote centre is $m_{\mathrm{external}}-0.15q$ and its half-spread is
 $\max(1,d)$, with bid rounded down and ask rounded up. This mild inventory skew
 is a transparent heuristic. The independent random-walk oracle has no skew and its
 closed-form expectation must not be assigned to the richer baseline unchanged.
+
+# Version 0.4: fundamentals extensions
+
+## Financing and economic profit
+
+For an event interval \(\Delta t\) in seconds, borrow expense is
+\(r_b N_{\mathrm{short}}\Delta t/31557600\). Funding applies to the specified
+cash loan or synthetic futures collateral; cash yield applies to positive posted
+cash. Operating expense is a declared cents/second input. Rational accrual
+is posted cumulatively in whole cents. Remaining signed expense/income is retained
+as an economic accrual rather than discarded per interval.
+
+Posted P&L reconciles as holding gains plus execution edge minus fees, net financing
+expense and within-block impact expense. Economic P&L also subtracts unposted net
+accrual and capital opportunity cost. Only posted cash flows change the ledger.
+
+Quantity hedge covariance is money-valued:
+\(C_{ij}=\operatorname{Cov}(\Delta P_i v_i,\Delta P_j v_j)/\Delta t\),
+where \(v_i\) is cents per price tick. The minimum-variance quantity ratio is
+\(C_{AB}/C_{BB}\). Raw index-point covariance is insufficient for different tick values.
+
+## Impact and the within-block term
+
+The specified reference response is
+\(S_t=S_t^0+\gamma X_t+Y_t\), with
+\(dY_t=-\rho Y_t\,dt+\eta\,dX_t\). A signed block \(u\) sees its existing impact
+plus half its new linear impact. Its additional within-block cost is
+
+\[
+c_{\mathrm{block}}(u)=\tfrac12(\gamma+\eta)u^2.
+\]
+
+The book already includes earlier response; adding it again as a fee would double
+count it. Only the new block adjustment is debited, rounded up in cents.
+Our passive side is not charged as an aggressive hedge.
+
+For a zero-net round trip in the controlled kernel, the permanent contribution
+vanishes; the transient term is
+\(\frac{\eta}{2}\sum_{ij}u_i u_j e^{-\rho|t_i-t_j|}\ge0\).
+The exponential kernel is positive semidefinite. Tests check independent signed
+round trips and exact decay. This concerns the kernel, not every full exchange
+agent interaction or empirical market impact.
+
+The local joint controller evaluates four independent bid/ask fill outcomes and
+an integer hedge grid. It includes crossing, fees, block impact and covariance-based
+inventory risk. Its optimum is relative to that finite local problem. Actual
+delayed fills still pass through common reservations and exchange execution.
+
+## Option prices, Greeks and exercise
+
+For continuous dividend yield \(q\), rate \(r\), volatility \(\sigma\), remaining
+years \(\tau\), spot \(S\) and strike \(K\),
+
+\[
+d_1=\frac{\log(S/K)+(r-q+\sigma^2/2)\tau}{\sigma\sqrt{\tau}},\qquad
+d_2=d_1-\sigma\sqrt{\tau},
+\]
+\[
+C=Se^{-q\tau}\Phi(d_1)-Ke^{-r\tau}\Phi(d_2),\qquad
+C-P=Se^{-q\tau}-Ke^{-r\tau}.
+\]
+
+Zero time/volatility avoid division by zero. Delta, gamma, vega, theta, rho, vanna
+and charm have independent finite-difference checks. Expiry uses exact payoff
+flows. A short physical call receives the opposite stock/strike transfer from a
+long call; puts reverse the stock direction. Fractional settlement cents are
+retained exactly in the analytical ledger rather than silently rounded.
+
+American valuation uses a CRR tree:
+\(u=e^{\sigma\sqrt{\Delta t}}\), \(d=1/u\),
+\(p=(e^{(r-q)\Delta t}-d)/(u-d)\).
+Value at each node is the larger of exercise and discounted continuation.
+Invalid probabilities require a finer tree. Zero volatility uses a deterministic
+exercise grid.
+
+Observed per-unit Greek vectors and independent pending buy/sell quantities form
+a rectangular exposure set. Each Greek's lower/upper endpoint adds the negative/
+positive pending contributions. The larger absolute endpoint is checked against
+its cap. Independent corner enumeration tests this bound. It is a pretrade
+sensitivity bound, not a pathwise guarantee under jumps or changing volatility.
+
+## Objective-matched learning and numerical consistency
+
+The small quote MDP uses unit Bernoulli fills, explicit per-fill costs, inventory
+bounds, running quadratic penalty and a terminal penalty. Backward dynamic
+programming solves that model. Tabular Q learning queries the same training
+model in backward time stages; learned-policy value and regret are then evaluated
+exactly under that MDP. These utility units are not exchange account profit.
+
+Inference diagnostics compare quote choices, their best/runner-up value gap,
+messages, fills and P&L. Float32 is used in each head's actual arithmetic.
+A threshold example demonstrates that close predictions can produce different
+actions. Separate processes set BLAS threads before NumPy import. These bounded
+checks do not certify every hardware/kernel/layout.

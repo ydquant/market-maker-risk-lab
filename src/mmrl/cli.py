@@ -8,8 +8,10 @@ from pathlib import Path
 
 from mmrl.artifacts import plot_run, write_json, write_run
 from mmrl.control import OptimalQuoter
+from mmrl.derivatives import options_example
 from mmrl.economics import baseline_config, run_economic_audit
 from mmrl.experiments import STUDIES, run_study
+from mmrl.frontier import run_frontier
 from mmrl.program import run_program
 from mmrl.reporting import dashboard
 from mmrl.simulation import Config, Simulation
@@ -66,6 +68,15 @@ def main(argv: list[str] | None = None) -> None:
     audit.add_argument("--steps", type=int, default=1000)
     audit.add_argument("--seeds", type=int, default=32)
     audit.add_argument("--output", type=Path, default=Path("artifacts/economic-audit.json"))
+    frontier = commands.add_parser("frontier", help="Run fundamentals and frontier experiments")
+    frontier.add_argument("--steps", type=int, default=500)
+    frontier.add_argument("--episodes", type=int, default=20)
+    frontier.add_argument("--seed-start", type=int, default=920000)
+    frontier.add_argument("--output", type=Path, required=True)
+    options = commands.add_parser("options", help="Run the shared-book options example")
+    options.add_argument("--steps", type=int, default=120)
+    options.add_argument("--seed", type=int, default=940000)
+    options.add_argument("--output", type=Path, required=True)
     replay = commands.add_parser("dashboard", help="Create a self-contained offline replay")
     replay.add_argument("--run", type=Path, required=True)
     replay.add_argument("--output", type=Path, required=True)
@@ -110,6 +121,22 @@ def main(argv: list[str] | None = None) -> None:
             if args.command == "demo" and args.plot:
                 plot_run(result, args.output / "equity.png")
             print(json.dumps(result.metrics, indent=2))
+        elif args.command == "options":
+            result = options_example(args.seed, args.steps).run()
+            write_run(result, args.output)
+            print(json.dumps(result.metrics, indent=2))
+        elif args.command == "frontier":
+            if args.output.exists():
+                raise ValueError("Frontier output already exists.")
+            report = run_frontier(
+                args.steps,
+                args.episodes,
+                args.seed_start,
+                progress=lambda message: print(message, file=sys.stderr, flush=True),
+            )
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            write_json(args.output, report)
+            print(str(args.output))
         elif args.command == "dashboard":
             dashboard(args.run, args.output)
             print(str(args.output))
