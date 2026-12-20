@@ -5,6 +5,13 @@ $287.50, and fees $182. Its visible-queue choice lost $529.50: execution edge
 $637.50, holding losses $775 and fees $392. Both retained two contracts. These
 identities describe virtual, receive-clock, no-impact replay, not real executions.
 
+Removing all fees would still leave both original choices with losses:
+-$787.50 and -$137.50 respectively. Fees worsen the result but do not explain it
+alone. The trade-through assumption also deliberately excludes at-price fills:
+it concentrates executions in aggressive flow that trades beyond the resting
+quote. It is an adverse execution stress scenario, not an unbiased estimate of
+market-maker spread revenue. That condition is preserved in the comparison.
+
 The controller waited one second between decisions. It placed quotes at midpoint
 plus/minus one tick, rounded outward. In a one-tick market this normally means
 quoting one level behind each touch. An inventory skew of only 0.15 ticks/unit

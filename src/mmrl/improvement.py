@@ -104,6 +104,21 @@ def fit_short_forecast(
     )
 
 
+def forecast_signals(
+    points: list[BookPoint], forecast: dict[str, Any], available_after: int
+) -> list[tuple[int, float, float]]:
+    """Publish a clock observation only after every equal-timestamp event is known."""
+    eligible = [p for p in points if p.recv_ns >= available_after and p.tradable]
+    if not eligible:
+        return []
+    model = FittedModel.restore(forecast["model"])
+    prediction = forecast["weight"] * model.predict([book_features(p) for p in eligible])
+    return [
+        (p.recv_ns + 1, float(p.mid or 0), float(v))
+        for p, v in zip(eligible, prediction, strict=True)
+    ]
+
+
 @dataclass(frozen=True)
 class QuoteControl:
     name: str
@@ -300,12 +315,7 @@ def run_improvement(
     forecast = fit_short_forecast(
         data.points, fit_end, calibration_end, validation_end, 100_000_000
     )
-    model = FittedModel.restore(forecast["model"])
-    eligible = [p for p in data.points if p.recv_ns >= calibration_end]
-    prediction = forecast["weight"] * model.predict([book_features(p) for p in eligible])
-    short_signals = [
-        (p.recv_ns, float(p.mid or 0), float(v)) for p, v in zip(eligible, prediction, strict=True)
-    ]
+    short_signals = forecast_signals(data.points, forecast, calibration_end)
     seconds = [p for p in data.points if p.recv_ns % SECOND == 0]
     legacy_signals = return_signals(
         seconds, FittedModel.restore(old["unconditional_returns"]["model"])
@@ -335,14 +345,17 @@ def run_improvement(
                     left,
                     right,
                     decision_ns=c.decision_ns,
-                    forecast_horizon_ns=100_000_000,
+                    forecast_horizon_ns=100_000_000 - 1,
                     quote_stop_ns=right - 5 * SECOND,
                 )
                 engines[fold, mode, c.name] = DiagnosedReplay(
                     settings, mode, control=c, signals=short_signals
                 )
     notify("Replaying original and mechanism-ablation policies on identical event streams")
+    clock_ties = 0
     for point, batch, book in reconstruct(read_mbo(path, spec), full_channel=spec.full_channel):
+        if point.recv_ns >= calibration_end and point.recv_ns % 100_000_000 == 0:
+            clock_ties += 1
         for engine in engines.values():
             engine.update(point, batch, book)
         if point.recv_ns >= replay_end:
@@ -411,6 +424,7 @@ def run_improvement(
         ),
         legacy_compatibility=compatibility,
         audit=dict(data.audit.counts),
+        clock_tie_market_events=clock_ties,
         unchanged_mechanics=[
             "Source tape",
             "FIFO fill rules",

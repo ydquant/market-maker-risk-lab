@@ -546,3 +546,8 @@ maximum quoted unit-time within each fill scenario. The primary common policy
 maximizes $\min_{scenario} S$. No test result enters fitting, shrinkage or policy
 selection. This is a risk preference over one inspected date, not a confidence
 bound or an institutional return objective.
+
+Clock-timestamp forecasts are available at $t+1$ ns, after equal-timestamp
+market groups, and expire at $t+H$. Their availability-based TTL is $H-1$ ns.
+This prevents using a later atomic group at the same timestamp as an earlier
+decision. Legacy rows remain frozen comparators; new controls obey this guard.

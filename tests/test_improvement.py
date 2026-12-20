@@ -5,6 +5,7 @@ import runpy
 from dataclasses import replace
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from mmrl.artifacts import write_json
@@ -195,3 +196,48 @@ def test_complete_fixed_protocol_preserves_legacy_results(tmp_path):
         run_improvement(tmp_path / "mbo.csv", spec, 10, 20, 40, 60, legacy_record=record)
     with pytest.raises(ValueError):
         run_improvement(tmp_path / "mbo.csv", spec, 20, 10, 40, 60, legacy_record=record)
+
+
+def test_execution_edge_split_has_an_independent_numeric_oracle():
+    script = Path(__file__).parents[1] / "scripts/diagnose_execution_losses.py"
+    diagnosis = runpy.run_path(str(script))["PricingDiagnosis"]
+    from mmrl.execution import VirtualQuote
+
+    settings = ReplaySettings("X", 100, 0, 100)
+    engine = diagnosis(settings)
+    engine.previous = replace(point(), asks=((102, 1),))  # Previous mid 101.
+    quote = VirtualQuote(1, "B", 100)
+    after = replace(point(2), bids=((98, 1),), asks=((101, 1),))  # New mid 99.5.
+    engine.fill(quote, after)
+    assert engine.pre_event_edge == 100
+    assert engine.event_mark_change == -150
+    assert engine.edge == -50
+    assert engine.pre_event_edge + engine.event_mark_change == engine.edge
+    assert engine.account.fees == 100
+    unknown = diagnosis(settings)
+    unknown.fill(VirtualQuote(1, "B", 100), after)
+    assert unknown.missing_previous_marks == 1 and unknown.unattributed_edge == -50
+
+
+def test_clock_forecast_waits_until_all_timestamp_ties_are_past():
+    from mmrl.forecasting import FittedModel
+    from mmrl.improvement import forecast_signals
+
+    model = FittedModel(
+        np.zeros(6), np.ones(6), np.array([1.0, 0, 0, 0, 0, 0, 0]), False, 0, 3, 0.0
+    )
+    forecast = dict(model=model.record(), weight=1.0)
+    signals = forecast_signals([point()], forecast, 0)
+    assert signals[0][0] == 1
+    control = QuoteControl("tied", 100, 1.0, forecast_weight=1.0)
+    replay = DiagnosedReplay(
+        ReplaySettings("X", 100, 0, 1000, forecast_horizon_ns=99),
+        "visible_queue",
+        control=control,
+        signals=signals,
+    )
+    # The clock book can contain later records at time zero. It is not visible yet.
+    assert replay.prices(point(), 0) == [("B", 100), ("A", 101)]
+    assert replay.prices(point(1), 1) == [("B", 100), ("A", 102)]
+    assert replay.prices(point(100), 100) == [("B", 100), ("A", 101)]
+    assert forecast_signals([], forecast, 0) == []

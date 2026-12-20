@@ -22,3 +22,5 @@ activity_changes = "Decision cadence and price placement only; no free exits or 
 compatibility = "Reproduce all 12 v0.5 validation/test legacy rows before accepting the new report"
 diagnostics = ["P&L edge/holding/fees", "Hour-attributed marked P&L and fills", "Inventory residence and signed exposure", "Quoted unit-time", "Intent-to-fill age", "Cancel-pending fills", "100ms/1s/10s post-fill markouts with censoring"]
 limitation = "Same already-inspected single date. This is diagnostic development, not new independent empirical validation. No test tuning, losing-row removal, live profitability or institutional claim."
+
+clock_forecast_availability = "Clock t is available at t+1ns, after all equal-timestamp events; expiry remains t+100ms"
