@@ -1,5 +1,16 @@
 # Validation
 
+The v0.7 source checks pass **452 tests with 97.23% branch-inclusive coverage**
+on Python 3.12 and 3.13 in [cloud CI](https://github.com/ydquant/market-maker-risk-lab/actions/runs/50671154972).
+New independent checks cover side/reflection symmetry, known signed-signal
+recovery versus a linear reference, target conventions, four-outcome inventory
+utility, strict label maturity, paired session integrity and promotion rejection.
+End-to-end CLI tests use new nested output paths, including a complete 40-row
+historical fixture and a 320-episode development smoke run. Actual validation
+statistics round-trip through strict JSON; nonfinite and unsupported values
+remain rejected. Software verification and economic acceptance remain separate; the
+[execution-value guide](execution_value.md) defines the registered validation scope.
+
 The v0.6 source check passed **434 tests with 97.12% branch-inclusive coverage**
 on Python 3.12 and 3.13 in [cloud CI](https://github.com/ydquant/market-maker-risk-lab/actions/runs/50653624104).
 New checks cover independently calculated quote and inventory adjustments, matured
@@ -98,9 +109,11 @@ were independent observations. Generator parameters are assumptions, not estimat
 market facts.
 
 The report includes a development activity frontier. Comparisons without a nearby
-participation match remain marked unmatched. There is no adjusted hypothesis test,
-universal causal decomposition, empirical Sharpe, certified novelty or live
-risk guarantee. ES from one-second episodes is a diagnostic of this generator,
+participation match remain marked unmatched. The legacy programmes have no adjusted
+hypothesis test; v0.7 separately adds approximate simultaneous bootstrap intervals
+for its registered comparison family. Neither provides a universal causal
+decomposition, empirical Sharpe, certified novelty or live risk guarantee.
+ES from one-second episodes is a diagnostic of this generator,
 not a daily tail-risk forecast. R01/R04/R05 now have executable trading rows and separate controlled references.
 The DP reference uses utility units; its asynchronous deployment reports actual
 account cents. Reporting these boundaries is part of reproducibility.

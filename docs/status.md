@@ -1,5 +1,23 @@
 # Current status
 
+Version 0.7 adds [execution-conditioned models](execution_value.md) and a
+[complete frozen comparison](../studies/v07_validation.md): 36 development choices,
+one frozen candidate and 20,000 complete evaluation episodes. It passes all
+reference-specific checks against the original fitted model and the original-probe
+linear model in all four declared synthetic regimes. Full promotion is rejected:
+competitive-baseline gain is not established in three regimes, and jump tail loss
+fails the deployment-data linear reference's limit. No replacement is selected
+from the holdout.
+
+The [new ES diagnostic](../studies/v07_conditional.md) also fails: its common
+validation choice loses USD 1,344.50 and USD 2,636.75 under the two unchanged
+execution assumptions. Better observed-order forecasts do not validate better own
+quoting decisions. The [v0.7 run log](../studies/v07_run_log.md) records 452 passing
+tests on both supported Python versions, 97.23% branch-inclusive coverage, exact
+installed-wheel replays and every completed legacy rerun. The model comparison
+covers a bounded synthetic cash scenario; independent-day/NQ execution validation
+and institutional parity remain unestablished.
+
 Version 0.6 adds the [loss investigation](loss_improvement.md), causal short-clock
 forecasts, quote/control ablations and constrained validation rankings. The tested
 software and modest forecast MSE gain do not establish economic improvement:

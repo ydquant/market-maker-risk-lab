@@ -50,3 +50,13 @@ Do not treat observed participant fills as own-order causal labels. Real-feed
 normalization agreement is separate from simulator response and trading value.
 Preserve provider order/atomic boundaries, maturity, censoring and input hashes.
 Freeze source and inputs for recorded runs; use a clean checkout for full checks.
+
+`execution_value.py` adds side-aligned execution heads and optional quoting controls.
+Synthetic probe targets exclude decision-time quote edge; historical observed-order
+targets already include fill-price edge. Preserve that distinction and subtract
+fees once. `Forecasts` applies its registered feature map internally to seven public
+inputs. Its serialised feature map must survive restoration.
+`policy_validation.py` selects on complete development sessions and evaluates one
+precommitted choice. Keep the full holdout bank and all comparator outcomes; an
+unsuccessful gate does not authorize choosing a different test winner. Synthetic
+validation and a reused real date support different claims.

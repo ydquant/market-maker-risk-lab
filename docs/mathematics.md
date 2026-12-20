@@ -10,18 +10,18 @@ side-aligned inputs. All standardisation uses training observations only.
 For independent Bernoulli buy/sell indicators B and S with probabilities p_b and
 p_s, the exact expected quadratic inventory increment is
 
-\[
+$$
 E[(q+B-S)^2-q^2]
 =p_b(2q+1)+p_s(1-2q)-2p_bp_s.
-\]
+$$
 
 If each conditional signed markout μ already includes fill-price edge, expected
 one-unit quote utility in ticks is
 
-\[
+$$
 U=p_b(\mu_b-f)+p_s(\mu_s-f)
 -\frac{\gamma}{2}\{p_b(2q+1)+p_s(1-2q)-2p_bp_s\}.
-\]
+$$
 
 This equality is independently checked by enumerating the four fill outcomes.
 Actual buy/sell fills need not be independent; the product p_b p_s is a modelling
@@ -31,9 +31,9 @@ edge once. The two target conventions are explicitly separated.
 
 The optional state-sensitive synthetic risk coefficient is
 
-\[
+$$
 \gamma(v)=0.01+0.09\frac{v}{v+a^2},
-\]
+$$
 
 where v is delivered variance and a is a positive training-derived volatility
 anchor. It stays between 0.01 and 0.1 and never uses latent future volatility.
@@ -392,9 +392,9 @@ The specified reference response is
 \(dY_t=-\rho Y_t\,dt+\eta\,dX_t\). A signed block \(u\) sees its existing impact
 plus half its new linear impact. Its additional within-block cost is
 
-\[
+$$
 c_{\mathrm{block}}(u)=\tfrac12(\gamma+\eta)u^2.
-\]
+$$
 
 The book already includes earlier response; adding it again as a fee would double
 count it. Only the new block adjustment is debited, rounded up in cents.
@@ -417,14 +417,14 @@ delayed fills still pass through common reservations and exchange execution.
 For continuous dividend yield \(q\), rate \(r\), volatility \(\sigma\), remaining
 years \(\tau\), spot \(S\) and strike \(K\),
 
-\[
+$$
 d_1=\frac{\log(S/K)+(r-q+\sigma^2/2)\tau}{\sigma\sqrt{\tau}},\qquad
 d_2=d_1-\sigma\sqrt{\tau},
-\]
-\[
+$$
+$$
 C=Se^{-q\tau}\Phi(d_1)-Ke^{-r\tau}\Phi(d_2),\qquad
 C-P=Se^{-q\tau}-Ke^{-r\tau}.
-\]
+$$
 
 Zero time/volatility avoid division by zero. Delta, gamma, vega, theta, rho, vanna
 and charm have independent finite-difference checks. Expiry uses exact payoff
@@ -461,7 +461,7 @@ checks do not certify every hardware/kernel/layout.
 
 For options diagnostics, model Greeks and actual pre-world positions give
 
-\[
+$$
 G=100\left[
 (q_U+\sum_i n_iM_i\Delta_i)\Delta S
 +\frac12\sum_i n_iM_i\Gamma_i(\Delta S)^2
@@ -470,7 +470,7 @@ G=100\left[
 +\sum_i n_iM_i\mathrm{Vanna}_i\Delta S\Delta\sigma
 +\sum_i n_iM_i\mathrm{Charm}_i\Delta S\Delta t
 \right].
-\]
+$$
 
 The factor 100 converts dollars into ledger cents. Time is years. Rate is constant
 in the cohort, so rho P&L is zero even though rho sensitivity is available.

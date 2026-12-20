@@ -1,5 +1,21 @@
 # Changes
 
+## 0.7.0 — execution-conditioned models and frozen validation
+
+- Add side-aligned imbalance and queue interactions while preserving legacy feature behavior.
+- Fit separate probe and deployment-book model banks, retaining both linear references.
+- Compare constant and delivered-volatility risk controls on complete development sessions.
+- Freeze one selection before evaluating 1,000 sessions per regime against four references.
+- Add simultaneous paired-session intervals and explicit activity, drawdown and tail checks.
+- Keep observed-order total markout separate from synthetic decision-midpoint changes.
+- Preserve the market, matching, fees, transport, capital and pending-risk engines.
+- Add exact frozen-policy replay, numerical-layout checks and a scoped local compute profiler.
+- Correct an overly strict scalar/batch forecast test without relaxing accounting checks.
+- Create research output directories before computing; cover nested paths with actual CLI runs.
+- Normalize NumPy scalar types at the JSON boundary and save complete episodes before summaries.
+- Retain the failed common ES selection and every low-activity or losing alternative.
+- Record reference-specific synthetic gains while rejecting full promotion against the full comparator set.
+
 ## 0.6.0 — ES loss investigation
 
 - Separate pricing edge before a fill event from that event's midpoint change.

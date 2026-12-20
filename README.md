@@ -9,6 +9,15 @@ A personal quantitative research project by Youp Duvekot. It combines an auditab
 exchange, fitted quoting models, shared portfolio risk, fifteen original studies
 and ten fundamentals protocols. It is independent of the community strategy project.
 
+**Version 0.7 adds execution-conditioned models:** side-aligned book features,
+two training designs, quote-value controls and a frozen comparison against four
+references. All 36 development candidates are retained. The selected controller
+is evaluated over 1,000 sessions in each of four fixed regimes. The
+[execution-value guide](docs/execution_value.md) explains the targets, selection,
+acceptance gates and the limits of synthetic versus historical evidence. The new
+candidate passes against the older fitted model in every registered synthetic
+regime; full promotion and empirical ES improvement remain rejected.
+
 **Version 0.6 audits the two ES losses:** price-event attribution, short-horizon
 book forecasting, faster and inventory-aware quote controls, and a fixed
 validation comparison under unchanged market and execution assumptions. The
@@ -59,6 +68,53 @@ The [quick start](docs/quickstart.md) covers saved configurations, Python APIs,
 full-cohort runs and exact replay from frozen models. A restartable
 [walkthrough notebook](notebooks/Research_Walkthrough.ipynb) explains the economics,
 loss attribution, controls and portfolio evidence.
+
+## Version 0.7 frozen model comparison
+
+The [complete comparison](studies/v07_validation.md) evaluates one frozen choice
+from 36 development candidates, with 1,000 sessions per regime and five policies:
+20,000 retained episodes. The market, queues, fees, transport and limits are fixed.
+The approximate simultaneous intervals cover the full family of 20 comparisons.
+
+The frozen candidate improves marked P&L over the original fitted model in all
+four registered synthetic regimes, passing every declared check against that
+reference and the original-probe linear reference. **Full promotion is rejected.**
+It does not establish a positive gain over the competitive reference in ordinary,
+stressed or thin conditions. Against the deployment-data linear reference, all
+profit-gain bounds pass, but jump loss ES97.5 is 30.48 versus 29.20 cents: the
+1.28-cent difference exceeds the predeclared one-cent allowance. That failed gate
+is retained without changing its threshold.
+
+All table values are cents per synthetic episode. This is the existing single-cash-
+instrument scenario with a one-cent tick; it is not an ES contract or a live return.
+
+| Regime | Frozen candidate | Competitive | Original fitted | Gain vs original, simultaneous interval |
+|---|---:|---:|---:|---|
+| ordinary | 34.609 | 34.392 | 23.320 | 11.289 [10.356, 12.217] |
+| stressed | 41.566 | 41.959 | 32.806 | 8.759 [7.576, 9.953] |
+| jump | 24.375 | 17.053 | 16.421 | 7.955 [6.386, 9.466] |
+| thin | 51.029 | 50.920 | 47.639 | 3.389 [2.256, 4.497] |
+
+![Complete frozen comparison](docs/figures/v07_validation.svg)
+
+Error bars show approximate simultaneous intervals for the selected mean P&L;
+the report separately lists every paired-gain interval.
+
+The [historical ES diagnostic](studies/v07_conditional.md) still rejects an
+empirical trading improvement. Its common validation choice loses USD 1,344.50
+under trade-through and USD 2,636.75 under visible-queue assumptions. Observed-order
+forecast metrics improve, but the selected quoting decisions do not. Profitable
+unselected or low-activity alternatives remain in the report; none replaces the
+selection after observing test results.
+
+![All historical candidates](docs/figures/v07_conditional.svg)
+
+The [run log](studies/v07_run_log.md) records **452 passing tests on Python 3.12
+and 3.13, 97.23% branch-inclusive coverage**, all 136 compatibility cases and
+installed-wheel replays matching every saved metric. The [models/portfolio](studies/v07_results.md),
+[fundamentals](studies/v07_frontier.md), [economic audit](studies/v07_audit.md),
+[legacy ES](studies/v07_empirical.md) and [earlier control comparison](studies/v07_improvement.md)
+were all rerun. Earlier policies and source-tagged records stay available.
 
 ## Version 0.6 loss audit and model comparison
 

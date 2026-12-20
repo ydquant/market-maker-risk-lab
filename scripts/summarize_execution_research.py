@@ -16,6 +16,10 @@ def synthetic_summary(development, test):
         f"Frozen development choice: **{selected}**. All development candidates remain below.",
         "Market mechanics, fees, transport, limits and liquidation are unchanged.",
         "This is a finite synthetic evaluation, not validation of real ES profitability.",
+        "The declared sessions use one synthetic cash instrument, 1,000 world steps",
+        "and a one-cent tick value.",
+        "The existing scenario charges zero maker fee and one cent per taker unit;",
+        "funding, capital and operating rates are zero. F05 separately stresses economic costs.",
         "",
         "## Development menu",
         "",
@@ -68,6 +72,18 @@ def synthetic_summary(development, test):
         lines.append(f"| {ref} | {validation['positive_pnl_gain_by_reference'][ref]} | {passed} |")
     lines += [
         "",
+        "## Absolute profitability bounds",
+        "",
+        "| Regime | Mean P&L, cents | Simultaneous interval, cents |",
+        "|---|---:|---|",
+    ]
+    for regime, result in validation["comparisons"].items():
+        low, high = result["simultaneous_profit_interval_cents"]
+        lines.append(
+            f"| {regime} | {result['candidate_mean_cents']:.3f} | [{low:.3f}, {high:.3f}] |"
+        )
+    lines += [
+        "",
         "## Absolute profit and activity",
         "",
         "| Regime | Policy | Mean P&L, cents | Mean DD, cents | ES97.5, cents | Units |",
@@ -82,6 +98,26 @@ def synthetic_summary(development, test):
             lines.append(
                 f"| {regime} | {name} | {pnl.mean():.3f} | {dd:.3f} | "
                 f"{expected_shortfall(-pnl):.3f} | {sum(r['filled_units'] for r in rows)} |"
+            )
+    lines += [
+        "",
+        "## Accounting and residuals",
+        "",
+        "Mean money columns are cents per synthetic episode; residuals stay marked.",
+        "These accounting terms are not a causal attribution of model improvements.",
+        "",
+        "| Regime | Policy | Edge | Holding | Fees | Sessions with residual inventory |",
+        "|---|---|---:|---:|---:|---:|",
+    ]
+    for regime, policies in test["rows"].items():
+        for name, rows in policies.items():
+            edge, holding, fees = [
+                np.mean([r[key] for r in rows])
+                for key in ["execution_edge_cents", "holding_pnl_cents", "fees_cents"]
+            ]
+            residuals = sum(r["residual_inventory"] != 0 for r in rows)
+            lines.append(
+                f"| {regime} | {name} | {edge:.3f} | {holding:.3f} | {fees:.3f} | {residuals} |"
             )
     lines += [
         "",
@@ -117,6 +153,13 @@ def conditional_summary(record):
                 f"{r['execution_edge_cents'] / 100:.2f} | {r['holding_pnl_cents'] / 100:.2f} | "
                 f"{r['fees_cents'] / 100:.2f} | {r['filled_units']} | {r['residual_inventory']} |"
             )
+    selected = record["common_selection"]["selected"]
+    if selected and record["candidates"][selected][0] == 0:
+        lines += [
+            "",
+            "The selected rule ignores the conditional-markout head. Its outcome cannot",
+            "be attributed to conditional-markout forecasting alpha.",
+        ]
     lines += [
         "",
         "## Observed-order forecast checks",
@@ -161,13 +204,50 @@ def plot_synthetic(record, path):
         label = "Frozen selection" if name == record["validation"]["selected"] else name
         axes[0].bar(x, pnl, width, label=label)
         axes[1].bar(x, dd, width, label=label)
+        if name == record["validation"]["selected"]:
+            intervals = np.array(
+                [
+                    record["validation"]["comparisons"][g]["simultaneous_profit_interval_cents"]
+                    for g in regimes
+                ]
+            )
+            axes[0].errorbar(
+                x,
+                pnl,
+                yerr=[np.array(pnl) - intervals[:, 0], intervals[:, 1] - np.array(pnl)],
+                fmt="none",
+                color="black",
+                capsize=3,
+            )
     for ax, title in zip(
         axes, ["Mean net P&L, cents", "Mean maximum drawdown, cents"], strict=True
     ):
         ax.set(title=title, xticks=range(len(regimes)), xticklabels=regimes)
         ax.axhline(0, color="black", linewidth=0.5)
     axes[0].legend(fontsize=8)
-    fig.suptitle("Frozen synthetic holdout — identical market and execution rules")
+    fig.suptitle(
+        "Frozen synthetic holdout — identical market/execution; "
+        f"full promotion: {record['validation']['promotion_approved']}"
+    )
+    fig.savefig(path)
+    plt.close(fig)
+
+
+def plot_conditional(record, path):
+    import matplotlib.pyplot as plt
+
+    selected = record["common_selection"]["selected"]
+    scenarios = list(record["rows"]["test"].items())
+    fig, axes = plt.subplots(1, len(scenarios), figsize=(13, 6), sharex=True, layout="constrained")
+    for ax, (mode, policies) in zip(np.atleast_1d(axes), scenarios, strict=True):
+        names = list(policies)
+        pnl = [policies[name]["marked_pnl_cents"] / 100 for name in names]
+        colors = ["#d55e00" if name == selected else "#4878a8" for name in names]
+        ax.barh(names, pnl, color=colors)
+        ax.invert_yaxis()
+        ax.axvline(0, color="black", linewidth=0.6)
+        ax.set(title=mode.replace("_", " "), xlabel="Marked net P&L, USD")
+    fig.suptitle("Reused ES date — all test rules; orange = common validation selection")
     fig.savefig(path)
     plt.close(fig)
 
@@ -180,8 +260,14 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--figure", type=Path)
     args = parser.parse_args()
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    if args.figure:
+        args.figure.parent.mkdir(parents=True, exist_ok=True)
     if args.conditional:
-        text = conditional_summary(read_json(args.conditional))
+        record = read_json(args.conditional)
+        text = conditional_summary(record)
+        if args.figure:
+            plot_conditional(record, args.figure)
     elif args.development and args.test:
         test = read_json(args.test)
         text = synthetic_summary(read_json(args.development), test)
@@ -189,7 +275,6 @@ def main():
             plot_synthetic(test, args.figure)
     else:
         parser.error("Choose conditional input or both development and test inputs.")
-    args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(text)
 
 
