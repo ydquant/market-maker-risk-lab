@@ -95,6 +95,7 @@ class VirtualQuote:
     cancel_pending: bool = False
     fill_record: Fill | None = None
     ahead: dict[int, int] = field(default_factory=dict)
+    intent_ns: int = 0
 
 
 class PassiveReplay:
@@ -213,6 +214,19 @@ class PassiveReplay:
             <= self.settings.inventory_limit
         )
 
+    def prices(self, point: BookPoint, now: int) -> list[tuple[str, int]]:
+        """Legacy price rule; alternate controllers share all execution/accounting code."""
+        centre = point.mid
+        if centre is None:
+            return []
+        if self.signal_scale:
+            index = bisect_right(self.signal_times, now) - 1
+            if index >= 0 and now < self.signals[index][0] + self.settings.forecast_horizon_ns:
+                _, old_mid, predicted = self.signals[index]
+                centre += self.signal_scale * max(-2, min(2, old_mid + predicted - centre))
+        centre -= 0.15 * self.local_position
+        return [("B", math.floor(centre - 1)), ("A", math.ceil(centre + 1))]
+
     def update(self, point: BookPoint, batch: tuple[FeedEvent, ...], book: OrderBook) -> None:
         now = point.recv_ns
         if now < self.settings.start_ns or now >= self.settings.end_ns:
@@ -292,16 +306,8 @@ class PassiveReplay:
                 self.cancel(quote, now)
         if now >= self.next_decision:
             self.next_decision = now + self.settings.decision_ns
-            centre = point.mid
-            if centre is not None and self.signal_scale:
-                index = bisect_right(self.signal_times, now) - 1
-                if index >= 0 and now < self.signals[index][0] + self.settings.forecast_horizon_ns:
-                    _, old_mid, predicted = self.signals[index]
-                    remaining = old_mid + predicted - centre
-                    centre += self.signal_scale * max(-2, min(2, remaining))
-            if point.tradable and not point.snapshot and not stopping and centre is not None:
-                centre -= 0.15 * self.local_position
-                for side, price in [("B", math.floor(centre - 1)), ("A", math.ceil(centre + 1))]:
+            if point.tradable and not point.snapshot and not stopping:
+                for side, price in self.prices(point, now):
                     present = [
                         q for q in self.quotes.values() if q.side == side and q.local_remaining
                     ]
@@ -350,7 +356,7 @@ class PassiveReplay:
                         continue
                     self.order_sequence += 1
                     order = self.order_sequence
-                    self.quotes[order] = VirtualQuote(order, side, price)
+                    self.quotes[order] = VirtualQuote(order, side, price, intent_ns=now)
                     self.schedule(now + self.settings.gateway_ns, "new", order)
                     self.counters["new_intents"] += 1
             else:

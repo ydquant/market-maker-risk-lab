@@ -1,0 +1,55 @@
+# Diagnosing the ES losses
+
+The v0.5 trade-through choice lost $969.50: execution edge -$1,075, holding gains
+$287.50, and fees $182. Its visible-queue choice lost $529.50: execution edge
+$637.50, holding losses $775 and fees $392. Both retained two contracts. These
+identities describe virtual, receive-clock, no-impact replay, not real executions.
+
+The controller waited one second between decisions. It placed quotes at midpoint
+plus/minus one tick, rounded outward. In a one-tick market this normally means
+quoting one level behind each touch. An inventory skew of only 0.15 ticks/unit
+can still leave an inventory-reducing quote behind the touch. After a cancel it
+can wait another decision interval before replacing the order. The unconditional
+one-second ridge forecast also underperformed its zero MAE reference, while
+single-window P&L selection preferred policies that failed in the later regime.
+
+Version 0.6 adds measured fill ages, post-fill markouts, hourly marked P&L,
+inventory residence, signed exposure, cancel-race fills and quote service. Its
+[fixed protocol](../studies/improvement_protocol.toml) compares cadence, touch,
+inventory, microprice and fitted short-horizon changes independently. The matching
+rules, tape, fees, transport, post-only rejects, risk limits and pending liability
+are shared with the legacy controller. Every old validation/test result must
+reproduce before the new comparison is accepted.
+
+The new model uses stationary imbalance, nonlinear imbalance, imbalance times
+spread, five-level depth imbalance, log depth and spread. Ridge fitting uses only
+labels fully matured before 06:00 UTC. Shrinkage (including a zero head) is selected
+on 06:00–08:00 MSE, matching the conditional-mean model's fitting loss. Both MSE
+and MAE references remain visible. No signal is inferred from conditional fills.
+
+Policy selection uses 08:00–12:00 only, penalizes hourly instability and drawdown,
+and imposes minimum fills and quoted unit-time. The primary policy must meet those
+constraints in both fill scenarios and maximize its worst validation score.
+All candidates, separately selected policies and test losses remain in the report.
+There is no withdrawal candidate that can win by doing nothing.
+
+```bash
+uv run mmrl improve --mbo data/raw/databento_sample/mbo.csv.gz \
+  --spec configs/feeds/es_sample.json --legacy-record studies/v05_empirical.json.gz \
+  --fit-end 2025-09-22T06:00:00Z --calibration-end 2025-09-22T08:00:00Z \
+  --validation-end 2025-09-22T12:00:00Z --replay-end 2025-09-22T15:59:50Z \
+  --output artifacts/improvement.json.gz
+uv run python scripts/summarize_improvement.py artifacts/improvement.json.gz \
+  --output artifacts/improvement.md --figure artifacts/improvement.svg
+```
+
+Faster decision computation is a strategy assumption, while gateway and report
+delays stay at 1 ms. The virtual market still runs on provider receive time;
+separate exchange-event and public-delivery clocks remain outside this benchmark.
+Quotes consume finite historical flow under the original scenario rules and lose
+queue priority on replacement. Residuals are marked; there is no free flattening.
+Hour attribution uses sampled equity differences, not independent daily returns.
+
+The date and v0.5 test outcomes were already inspected. New test outcomes are
+therefore development diagnostics on a reused period. Better results on it need
+independent days and actual own-order records before any live-edge claim.

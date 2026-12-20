@@ -521,3 +521,28 @@ realism is defined. Comparing validation/test distance provides drift context,
 not an acceptance threshold learned from the test set. Independent analytical,
 FIFO-priority, maturity, cancellation-race and signed-trade tests accompany the
 [empirical implementation](empirical.md).
+
+## Loss-model/control revision (v0.6)
+
+The 100 ms unconditional head uses ridge with penalty 10 on standardized inputs
+$(I,I^3,I\Delta,D_5,\log(1+Q_5),\Delta)$, where $D_5$ is signed five-level depth
+imbalance. Shrinkage $w\in\{0,.25,.5,1\}$ minimizes calibration MSE after fitting
+only fully matured earlier labels. Zero is a valid, first tie-breaking forecast.
+No observed-order execution head is substituted for unconditional price movement.
+
+The touch-aware quote centre is $c=m+\alpha-\gamma q^{observed}$, with microprice
+contribution $I\Delta/2$ and/or an expiring clipped short-horizon forecast. New
+bid/ask prices are $\min(a-1,\lfloor c-\Delta/2\rfloor)$ and
+$\max(b+1,\lceil c+\Delta/2\rceil)$ in integer ticks. The inventory term is the
+marginal reservation shift associated with a quadratic inventory preference;
+it is a declared control coefficient, not a fitted theorem about future risk.
+Clipping preserves post-only intent. Actual arrival still uses the shared reject,
+queue, cancellation, report, accounting and risk machinery.
+
+For validation hour-attributed marked changes $P_h$, the fixed objective is
+$S=\operatorname{mean}(P_h)-\operatorname{sd}_{population}(P_h)-0.1DD$.
+Activity constraints require at least ten validation fills and 25% of the menu's
+maximum quoted unit-time within each fill scenario. The primary common policy
+maximizes $\min_{scenario} S$. No test result enters fitting, shrinkage or policy
+selection. This is a risk preference over one inspected date, not a confidence
+bound or an institutional return objective.

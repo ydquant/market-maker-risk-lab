@@ -15,6 +15,7 @@ from mmrl.execution import validate_own_reports
 from mmrl.experiments import STUDIES, run_study
 from mmrl.feed import FeedSpec, timestamp_ns
 from mmrl.frontier import run_frontier
+from mmrl.improvement import run_improvement
 from mmrl.program import run_program
 from mmrl.reporting import dashboard
 from mmrl.simulation import Config, Simulation
@@ -104,9 +105,36 @@ def main(argv: list[str] | None = None) -> None:
     reports.add_argument("--reports", type=Path, required=True)
     reports.add_argument("--inventory-limit", type=int, default=2)
     reports.add_argument("--output", type=Path, required=True)
+    improve = commands.add_parser(
+        "improve", help="Diagnose and compare controls on an unchanged tape"
+    )
+    improve.add_argument("--mbo", type=Path, required=True)
+    improve.add_argument("--spec", type=Path, required=True)
+    improve.add_argument("--legacy-record", type=Path, required=True)
+    improve.add_argument("--fit-end", type=timestamp_ns, required=True)
+    improve.add_argument("--calibration-end", type=timestamp_ns, required=True)
+    improve.add_argument("--validation-end", type=timestamp_ns, required=True)
+    improve.add_argument("--replay-end", type=timestamp_ns, required=True)
+    improve.add_argument("--output", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
-        if args.command in {"empirical", "validate-execution"}:
+        if args.command == "improve":
+            if args.output.exists():
+                raise ValueError("Choose a new report output.")
+            improved = run_improvement(
+                args.mbo,
+                FeedSpec(**json.loads(args.spec.read_text())),
+                args.fit_end,
+                args.calibration_end,
+                args.validation_end,
+                args.replay_end,
+                legacy_record=args.legacy_record,
+                progress=lambda text: print(text, file=sys.stderr, flush=True),
+            )
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            write_json(args.output, improved)
+            print(str(args.output))
+        elif args.command in {"empirical", "validate-execution"}:
             if args.output.exists():
                 raise ValueError("Choose a new report output.")
             if args.command == "empirical":
