@@ -1,0 +1,54 @@
+name: Frozen execution-policy validation
+
+on:
+  push:
+    branches: ['work/execution-value-v07']
+    paths: ['studies/v07_development.json.gz', '.github/workflows/execution-validation.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: execution-validation-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  frozen-policy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      OPENBLAS_NUM_THREADS: 1
+      OMP_NUM_THREADS: 1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          python-version: '3.12'
+          enable-cache: true
+      - run: uv sync --frozen --extra dev --extra plots
+      - name: Evaluate the single precommitted selection
+        run: uv run python scripts/run_execution_research.py test --frozen studies/v07_development.json.gz --workers 2 --output artifacts/v07_validation.json.gz
+      - name: Restore one selected-policy episode in every regime
+        run: |
+          uv run python - <<'PY'
+          import subprocess
+          import sys
+          from mmrl.artifacts import read_json
+          record = read_json('artifacts/v07_validation.json.gz')
+          if record.get('test_not_opened'):
+              print('No qualifying development candidate; holdout remains unopened.')
+          else:
+              for regime in record['rows']:
+                  subprocess.run([
+                      sys.executable, 'scripts/replay_execution_policy.py',
+                      'artifacts/v07_validation.json.gz', '--regime', regime,
+                      '--output', 'artifacts/policy-replay-' + regime,
+                  ], check=True)
+          PY
+      - run: uv run python scripts/summarize_execution_research.py --development studies/v07_development.json.gz --test artifacts/v07_validation.json.gz --output artifacts/v07_validation.md --figure artifacts/v07_validation.svg
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: execution-validation-v07
+          path: artifacts/
+          retention-days: 30

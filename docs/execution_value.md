@@ -43,7 +43,7 @@ least 75% of competitive filled units and 50% of quote notional-time in every
 regime. The objective penalizes the worst regime's paired P&L variability and
 drawdown. A selection is a research ranking, not deployment approval.
 
-The controller and models are frozen before opening the 100-session holdout.
+The controller and models are frozen before opening the 1,000-session holdout.
 Four fixed regimes run the selected candidate and all four references on the
 same complete seed list. Bonferroni-adjusted paired session bootstrap intervals
 cover all 16 gain comparisons and four profitability comparisons. Failed regimes,
@@ -52,7 +52,7 @@ switching to another candidate on that test set.
 
 Full promotion also requires the declared activity, drawdown and empirical-tail
 checks. These tail checks are descriptive, not confidence guarantees about rare
-losses. Approximate bootstrap intervals and 100 short synthetic sessions cannot
+losses. Approximate bootstrap intervals and 1,000 short synthetic sessions cannot
 establish real-market profitability, daily tail safety or institutional parity.
 Comparator-specific results are reported separately: improving an older fitted
 model is not the same claim as beating the competitive reference.

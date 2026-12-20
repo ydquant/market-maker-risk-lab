@@ -84,3 +84,19 @@ def test_bad_pairing_counts_and_nonfinite_results_are_rejected():
     for kwargs in [dict(selected="competitive"), dict(selected="candidate", resamples=1)]:
         with pytest.raises(ValueError):
             validate_frozen(cohort(), **kwargs)
+    with pytest.raises(ValueError):
+        activity_ok(rows(fills=-1), rows())
+    with pytest.raises(ValueError):
+        select_development({}, ["candidate"])
+    data = cohort()
+    data["ordinary"]["candidate"][0]["seed"] = 100
+    with pytest.raises(ValueError):
+        select_development(data, ["candidate"])
+    data = cohort()
+    data["ordinary"]["candidate"][0]["net_pnl_cents"] = float("nan")
+    with pytest.raises(ValueError):
+        select_development(data, ["candidate"])
+    data = cohort()
+    data["ordinary"]["competitive"][0]["net_pnl_cents"] = float("nan")
+    with pytest.raises(ValueError):
+        validate_frozen(data, "candidate", resamples=100)

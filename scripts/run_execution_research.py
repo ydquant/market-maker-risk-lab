@@ -139,7 +139,7 @@ def develop(steps, count, workers):
         training_seeds=list(seeds),
         original_training_seeds=list(range(30000, 30016)),
         development_seeds=validation_seeds,
-        holdout_seeds=list(range(3100000, 3100100)),
+        holdout_seeds=list(range(3100000, 3101000)),
         steps=steps,
         training_orders=len(rows),
         training_fills=len(filled),
@@ -180,7 +180,7 @@ def main():
             parser.error("The package differs from the frozen development source.")
         selected = frozen["selection"]["selected"]
         if (
-            frozen["holdout_seeds"] != list(range(3100000, 3100100))
+            frozen["holdout_seeds"] != list(range(3100000, 3101000))
             or frozen["steps"] != 1000
             or frozen["development_seeds"] != list(range(3020000, 3020024))
             or frozen["training_seeds"] != list(range(3000000, 3000024))

@@ -3,7 +3,7 @@ name: Full synthetic research
 on:
   push:
     branches: ['work/execution-value-v07']
-    paths: ['src/**', 'scripts/**', 'pyproject.toml', 'uv.lock', '.github/workflows/research.yml']
+    paths: ['src/**', 'scripts/run_full_*.py', 'scripts/plot_*.py', 'scripts/summarize_program.py', 'scripts/summarize_frontier.py', 'scripts/summarize_audit.py', 'scripts/replay_study.py', 'scripts/replay_frontier.py', 'scripts/check_thread_consistency.py', 'pyproject.toml', 'uv.lock']
   workflow_dispatch:
 
 concurrency:

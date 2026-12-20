@@ -71,10 +71,15 @@ def test_signed_signal_recovery_and_serialization_preserve_actions():
     y = np.array([0.3 + 2 * a[0] * a[2] for a in x])
     prediction = model.predict_actions(x)
     assert np.mean((prediction[:, 1] - y) ** 2) < 0.05
+    linear = fit_execution_heads(rows, 1000, feature_map="identity")
+    assert np.mean((linear.predict_actions(x)[:, 1] - y) ** 2) > 0.5
+    with pytest.raises(ValueError):
+        fit_execution_heads(rows, 1000, feature_map="unregistered")
     restored = Forecasts.restore(model.record())
     assert restored.feature_map == "execution"
     assert np.array_equal(prediction, restored.predict_actions(x))
-    assert model.estimate(x[0]) == tuple(prediction[0, :3])
+    # BLAS may associate a scalar dot product differently from a batched GEMM.
+    np.testing.assert_allclose(model.estimate(x[0]), prediction[0, :3], rtol=0, atol=1e-12)
     assert model.fill_uncertainty(x[0]) == 0
     assert model.auxiliary_errors(x[:2]).shape == (2, 2)
     zero = shrink_markout(model, 0)

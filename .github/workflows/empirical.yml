@@ -3,7 +3,7 @@ name: Empirical sample assessment
 on:
   push:
     branches: ['work/execution-value-v07']
-    paths: ['src/**', 'scripts/**', 'configs/**', 'pyproject.toml', 'uv.lock', '.github/workflows/empirical.yml']
+    paths: ['src/**', 'scripts/run_conditional_replay.py', 'scripts/fetch_public_sample.py', 'scripts/summarize_empirical.py', 'scripts/summarize_improvement.py', 'configs/**', 'pyproject.toml', 'uv.lock']
   workflow_dispatch:
 
 concurrency:

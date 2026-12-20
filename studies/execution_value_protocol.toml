@@ -4,12 +4,14 @@ status = "fixed_before_new_holdout"
 evidence = "Synthetic session validation plus separate reused-ES development diagnostics"
 steps = 1000
 training_seeds = [3000000, 3000023]
-training_sessions = 24
+probe_training_sessions = 24
+deployment_training_sessions = 48
+development_candidates = 36
 training_design = "24 three-book probe sessions plus 48 deployment-book baseline/probe sessions; eight seeds per family and alternating existing stress"
 original_fitted_training_seeds = [30000, 30015]
 development_seeds = [3020000, 3020023]
-holdout_seeds = [3100000, 3100099]
-episodes_per_regime = 100
+holdout_seeds = [3100000, 3100999]
+episodes_per_regime = 1000
 label_horizon_ms = 20
 ridge = 10
 markout_weights = [0.0, 0.5, 1.0]
@@ -33,7 +35,7 @@ optional_stopping = false
 retain_all_test_rows = true
 retain_all_development_candidates = true
 unchanged_market = ["Generator code", "Background agents", "Price innovations", "Fees", "Feed/gateway/cancel/report transport", "Finite queues and matching", "Capital and pending reservations", "Liquidation and residual marking"]
-limitation = "A bounded synthetic claim only. Bootstrap intervals are approximate; 100 sessions cannot certify rare-event tails or real ES returns. Failure does not authorize selecting a different holdout winner."
+limitation = "A bounded synthetic claim only. Bootstrap intervals are approximate; 1,000 sessions cannot certify rare-event tails or real ES returns. Failure does not authorize selecting a different holdout winner."
 
 [es_diagnostic]
 input_record = "v05_empirical.json.gz"
