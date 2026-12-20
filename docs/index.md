@@ -9,8 +9,11 @@
 - [Validation](validation.md): independent correctness checks and evidence limits.
 - [Build order](roadmap.md): completed layers and useful next research.
 - [Blueprint](blueprint.md): original complete specification and sources.
-- [Economic audit](../studies/v03_audit.md): profit oracle, loss attribution and simulator fixes.
-- [Version 0.3 results](../studies/v03_results.md): complete cohorts and executable research.
+- [Current economic audit](../studies/v04_audit.md): profit oracle, loss attribution and simulator checks.
+- [Version 0.4 models and portfolio](../studies/v04_results.md): complete original-study rerun.
+- [Release run log](../studies/v04_run_log.md): source freeze, cohorts and verification.
+- [Version 0.4 fundamentals](../studies/v04_frontier.md): all frontier/news controls and option exposures.
+- [Version 0.3 archive](../studies/v03_results.md): historical source-tagged cohorts.
 - [Version 0.2 archive](../studies/v02_results.md): complete frozen cohort outcomes.
 - [Related work](related_work.md): primary precedents and novelty boundaries.
 

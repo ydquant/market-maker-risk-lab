@@ -26,3 +26,13 @@ contracts, cloud/local metrics and first marks. Full superseded candidates remai
 in the original Actions artifacts subject to their retention period. Historical
 v0.1–v0.3 files are unchanged. Exact replay is checked again after the fix; no
 universal hardware-invariance guarantee follows from these tested environments.
+
+The replacement f1750cf cohort uses fingerprint
+`4b339d8407ea1389d843353f50aa7ebaa7b591fc145f8958df5f71298ecfcfa6`.
+The independent installed wheel now reproduces every metric for all three frozen
+options policies and the capacity/portfolio examples. Joint-options and capacity
+configurations, models, equity, market and execution fields match the cloud bundles.
+Options diagnostic features differ by at most 2.23e-16; the portable comparator
+permits 1e-12 only for those feature values. It requires exact prices, quantities,
+timestamps, metrics and other fields. It verifies artifact checksums first.
+See the [comparison](v04_options_portability.json) and [run record](v04_run_log.md).

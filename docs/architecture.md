@@ -3,7 +3,7 @@
 The exchange sees the true book. The strategy receives immutable snapshots after
 feed delay. New orders and cancellations arrive after separate transport delays;
 fill and order reports reach the strategy later. All strategies share the same
-FIFO book and cannot each claim the full size of an aggressive trade.
+matching book and cannot each claim the full size of an aggressive trade.
 
 The scheduler orders events by nanosecond time, priority and insertion sequence.
 At a tie, exchange actions run before feeds, own reports, then decisions. Own
@@ -40,8 +40,9 @@ Background liquidity refreshes at random geometric lifetimes in the expanded
 families, around latent correlated prices. The simple legacy generator refreshes
 every ten steps. Persistent volatility, flow, depth and delay factors create stress.
 Background accounts have finite cash/collateral, inventory and pending reservations.
-Their profitability does not drive their quoting rule; strategic learning and
-equilibrium competition are not simulated.
+Their profitability does not drive their quoting rule. An optional noisy competitor
+updates a declared belief from maker quotes; this is a bounded response model, not
+an equilibrium or a recreation of a commercial desk.
 
 ## Module map
 
@@ -57,6 +58,10 @@ equilibrium competition are not simulated.
 | `economics`, `integrated` | Economic oracles/attribution, exit admission, causal recovery and capacity controls |
 | `program`, `evaluation` | Registered comparisons, frozen folds and statistical summaries |
 | `artifacts`, `reporting`, `cli` | Reproducible files, offline replay and commands |
+| `microstructure` | Monetary accrual, impact state, self-exciting flow and causal signal helpers |
+| `derivatives` | Option valuation, Greeks, integer joint hedges and European cash-settlement lifecycle |
+| `benchmarks`, `numerics` | Controlled exact/Q-learning reference and numerical decision sensitivity |
+| `frontier` | F01–F09 and N01 comparisons with frozen training and full per-seed rows |
 | `experiments` | Archived v0.1 pilot definitions |
 
 The blueprint proposes conceptual layers; the package uses these direct modules
@@ -74,3 +79,14 @@ recovery probabilities. R05 maintains separate broker and delivered capacity,
 reserves pending hedge units, charges actual fills and receives ordered delayed
 credits. Terminal flatten retries are bounded in time; residual inventory is visible.
 The exact DP reference and its approximate exchange deployment remain distinct.
+
+Options use the same matcher, reservations and delayed observed ledger. Valuation
+updates affect official marks without rewriting executed trades. Expiry cancels
+quotes, rejects later arrivals and delivers settlement in report order. American
+valuation and physical exercise helpers are independent building blocks; the
+European cash-settled study does not claim their complete exchange lifecycle.
+
+World event duration is configurable. The original programme uses one-millisecond
+steps, while the options study uses five-minute steps. Flow probabilities and
+calendar time are explicit model assumptions; fitted millisecond execution heads
+are not silently transferred into the longer-clock option experiment.

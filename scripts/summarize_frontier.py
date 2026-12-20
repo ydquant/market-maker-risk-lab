@@ -43,6 +43,18 @@ for key in ["f02", "f03", "f05", "f06", "f07", "n01"]:
         )
 match = studies["f03"]["exposure_match"]
 text += (
+    "\n| Exit model | Censored fraction | Completed episodes | "
+    "Mean time to flat, completed only (ms) |\n"
+    "|---|---:|---:|---:|\n"
+)
+for name, rows in studies["f02"]["rows"].items():
+    completed = [
+        r["metrics"]["time_to_flat_ms"] for r in rows if r["metrics"]["time_to_flat_ms"] >= 0
+    ]
+    duration = f"{mean(completed):.3f}" if completed else "n/a"
+    censored = mean(r["metrics"]["exit_censored"] for r in rows)
+    text += f"| {name} | {censored:.3f} | {len(completed)} | {duration} |\n"
+text += (
     "\nIntervals resample whole paired episodes. They are exploratory, without multiplicity "
     "adjustment. Censored exits and negative outcomes stay in the data. A frozen terminal "
     "book can leave a profitable-looking marked position that cannot be exited at that mark.\n\n"
@@ -107,6 +119,17 @@ for name, rows in studies["f08"]["rows"].items():
         f"{mean(m['maximum_drawdown_cents'] for m in metrics):.3f} | "
         f"{mean(m['greek_rejections'] for m in metrics):.3f} |\n"
     )
+text += (
+    "\n| Policy | Mean residual shares | Mean residual option contracts | "
+    "Exit censored fraction |\n"
+    "|---|---:|---:|---:|\n"
+)
+for name, rows in studies["f08"]["rows"].items():
+    values = [
+        mean(r["metrics"][key] for r in rows)
+        for key in ["residual_underlying_units", "residual_option_contracts", "exit_censored"]
+    ]
+    text += f"| {name} | " + " | ".join(f"{v:.3f}" for v in values) + " |\n"
 text += (
     "\n| Policy | Mean sampled delta | RMS delta | Mean gamma | Mean vega |\n"
     "|---|---:|---:|---:|---:|\n"

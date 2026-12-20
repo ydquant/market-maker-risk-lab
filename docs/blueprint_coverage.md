@@ -38,7 +38,7 @@ simulator-friction audit exhausts its five declared mechanisms.
 
 - Lawful MBO/event-depth data, venue sequence/session/contract rules and measured latency.
 - Empirical spread/depth/arrival/cancellation/basis distributions and queue uncertainty bounds.
-- Longer independent sessions, transfer to other generators, tighter service matching and power analysis.
+- Longer independent sessions, transfer beyond the three declared structures, tighter service matching and power analysis.
 - Re-estimated venue fees, borrowing, impact, strategic competitor responses and margin methodology.
 - Production gateways, measured own-order telemetry and operational recovery.
 

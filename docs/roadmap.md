@@ -14,6 +14,7 @@ The synthetic build now follows the computational layers in the [blueprint](blue
 9. Economic profit oracle, complete friction factorial and structural simulator audit.
 10. Executable exit/recovery/capacity policies and all four fitted uncertainty heads.
 11. Selected 2×2 control interactions, full regime matrix and frozen-model replay.
+12. Fundamentals controls, options lifecycle, responsive scenarios and transfer tests.
 
 The [status matrix](status.md) distinguishes executable policies, controlled
 references and empirical extensions. The next scientific work is stronger evidence:

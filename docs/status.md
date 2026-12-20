@@ -3,7 +3,8 @@
 Version 0.4 implements the project mechanisms from Market Maker Fundamentals:
 continued-market exits, directional/news controls, financing, responsive competitors,
 impact-aware hedging, options, numerical sensitivity and structural transfer.
-The source is tested; full cloud cohorts are recorded separately from implementation. The [blueprint](blueprint.md) is the research
+The source is tested; completed cohorts and cloud checks are linked in the
+[run log](../studies/v04_run_log.md). The [blueprint](blueprint.md) is the research
 specification; this matrix records the implementation. All evidence is synthetic.
 No real ES/NQ event data, empirical calibration or live trading edge is claimed.
 

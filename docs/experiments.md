@@ -1,6 +1,6 @@
 # Experiments and research questions
 
-`mmrl audit` checks economic mechanics; `mmrl research` runs the v0.3 programme.
+`mmrl audit` checks economic mechanics; `mmrl research` runs the original E/P/R programme.
 Training probes and carried exit episodes are frozen before policy selection or
 evaluation. Every comparison uses the same exogenous seed streams, shared finite
 exchange semantics and capital. Policies can change endogenous books and future fills.
@@ -78,10 +78,19 @@ sum of isolated improvements. Quiet, ordinary, jump and thin-liquidity regimes
 compare competitive quotes with the fitted quoter over the complete evaluation cohort.
 
 Training: 30000 onward; carried-exit training: those seeds +100000. Selection:
-40000–40001. Forecast validation: 70000–70001. Final v0.3 evaluation: 90000–90099.
+40000–40001. Forecast validation: 70000–70001. Historical v0.3 evaluation: 90000–90099. The v0.4 rerun uses 93000–93099.
 Development tests use 50000 onward. Audits use 60000–60031 and analytical oracles
 80000–80999. All inspected public seeds are reproductions on subsequent runs.
 
 The [v0.3 report](../studies/v03_results.md) retains complete cohorts and frozen
 parameters. [v0.2](../studies/v02_results.md) and the [initial pilot archive](../studies/initial_results.md)
 remain unchanged. Use historical source to reproduce their exact values.
+
+## Fundamentals studies
+
+`mmrl frontier` runs F01–F09 and N01. The [fundamentals guide](fundamentals.md),
+[protocol registry](../studies/frontier_protocols.toml) and
+[full report](../studies/v04_frontier.md) cover each comparison, frozen selection
+and interpretation. The final cohort uses 920000–920099; the options cohort uses
+940000–940099. Training uses 910000–910003. Numerical path checks use the fixed
+960000–960002 controls. These folds are public reproductions once published.

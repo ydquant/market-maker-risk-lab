@@ -13,6 +13,11 @@ bounds, integer hedges and settlement. Independent parity, finite-difference,
 exercise and impact-cost oracles check the mathematics. A controlled quote MDP
 provides an exact objective-matched reference for tabular learning.
 
+A cross-environment replay exposed arbitrary eigenvector choices in correlated
+seeded shocks. An analytic symmetric PSD root now fixes market and finite
+portfolio-scenario orientation, including singular boundaries. The rejected
+candidate and replacement replay checks are documented.
+
 The frontier runner, frozen replay, several-horizon diagnostics, CPU numerical
 matrix, complete cloud workflow and fundamentals guide accompany the new source.
 Historical evidence is preserved; empirical calibration and production status are

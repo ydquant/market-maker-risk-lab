@@ -6,8 +6,8 @@ How much market-maker risk can we remove, and what does that protection cost in
 profit and liquidity supplied?
 
 A personal quantitative research project by Youp Duvekot. It combines an auditable
-FIFO exchange, fitted quoting models, shared portfolio risk and fifteen synthetic
-studies. It is independent of the community strategy project.
+exchange, fitted quoting models, shared portfolio risk, fifteen original studies
+and ten fundamentals protocols. It is independent of the community strategy project.
 
 **Version 0.4 extends the economics baseline:** a competitive baseline, an independent
 analytical profit oracle and a complete simulator-friction audit. Six experiments,
@@ -45,6 +45,45 @@ The [quick start](docs/quickstart.md) covers saved configurations, Python APIs,
 full-cohort runs and exact replay from frozen models. A restartable
 [walkthrough notebook](notebooks/Research_Walkthrough.ipynb) explains the economics,
 loss attribution, controls and portfolio evidence.
+
+## Version 0.4 evidence
+
+The [full model and portfolio report](studies/v04_results.md) retains 100 evaluation
+seeds per trading policy, all fifteen original studies, regime comparisons, fitted
+models and complete per-seed rows. The [economic audit](studies/v04_audit.md)
+retains 32 paired audit seeds, every friction combination and independent analytical
+references. Source fingerprints and checks are in the [run log](studies/v04_run_log.md).
+
+The competitive baseline earns **34.47 cents per one-second episode**, versus
+24.00 for the fitted controller. The future-capacity policy improves its static
+comparison by **2.72 cents** (paired 95% interval 0.98–4.50). Several other controls
+reduce activity and profit; stress losses and incomplete exits remain in the data.
+These are assumed one-cent ticks, not observed exchange returns.
+
+![Model and portfolio comparisons](docs/figures/v04_study_results.svg)
+
+![Complete regime matrix](docs/figures/v04_regimes.svg)
+
+The [fundamentals report](studies/v04_frontier.md) adds all F01–F09/N01 comparisons,
+100 separate options episodes, the full transfer matrix and numerical path checks.
+Financing and operating costs, directional matching, news responses and hedge
+impact remain visible alongside the baseline.
+
+Continuing the market during exits reduces mean residual inventory from 6.15 to
+0.43 units but increases executable losses. Joint options hedging reduces
+sampled episode-loss ES97.5 from 64,530 to 43,464.2 cents versus no active hedge;
+its mean remains a loss of 2,181.64 cents. All three options policies retain marked
+option residuals in 63% of episodes. These are finite-horizon synthetic diagnostics,
+not fully realised returns or empirical hedge validation.
+
+The declared operating expense exceeds the short-session baseline's compensation.
+Directional matching fails its tolerance, impact-aware control does not improve the
+tested reference, and news size reduction hits the one-unit minimum. Negative
+outcomes and finite-learning regret are retained. The
+[reproducibility note](studies/v04_reproducibility.md) explains a cross-environment
+failure found and corrected before release.
+
+![Fundamentals comparisons](docs/figures/v04_frontier.svg)
 
 ## Historical v0.3 evidence
 
@@ -86,7 +125,7 @@ silently relabelled as evidence for the corrected engine. The
 
 ## Models and execution
 
-- FIFO priority, finite depth, partial fills, post-only rejection and self-trade prevention.
+- FIFO or integer pro-rata allocation, finite depth, partial fills, post-only checks and self-trade prevention.
 - Delayed feeds, gateway actions and ordered reports; pending cancellations still reserve risk.
 - Exact cash/futures variation, shared margin, funded counterparties and wealth conservation.
 - External reference marks, coherent event snapshots and policy-independent customer streams.
@@ -95,11 +134,16 @@ silently relabelled as evidence for the corrected engine. The
 - Inventory-aware queue value, clock-decayed volume, integer cost-aware hedges and shared allocation.
 - Executable censored-exit admission, recovery-hazard resumption and replenishing hedge capacity.
 - Clustered volatility, heavy-tailed jumps, thin liquidity and joint delay/depth stress generators.
+- Continuing-market exits, directional targets, public news calendars and operational outages.
+- Borrow/funding, cash interest, operating and capital costs with quoting-service measurements.
+- Specified permanent/transient impact and a noisy quote-updating competitor.
+- Shared-book European options, seven Greeks, integer joint hedges and ordered expiry settlement.
+- Distribution/intervention diagnostics, structural transfer, exact/Q-learning controls and numeric path checks.
 
 The [completion matrix](docs/status.md) states the implementation and limits of each
 study. Finite-menu optimality depends on supplied forecasts/scenarios; the capacity
 DP is exact only in its reference model. Background accounts have finite resources,
-but their behaviour is exogenous rather than an equilibrium of competing firms.
+with optional quote-responsive beliefs; these rules do not solve an equilibrium of competing firms.
 
 ## Check it
 

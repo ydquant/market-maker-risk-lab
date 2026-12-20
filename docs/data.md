@@ -134,3 +134,7 @@ equicorrelation boundaries. Seeded paths no longer depend on arbitrary LAPACK
 eigenvector signs or rotations. This change also fixes the finite portfolio
 scenario orientation. It does not certify bitwise invariance on every hardware
 stack; cross-environment replay and the recorded numerical controls remain required.
+
+The legacy simple two-asset world retains its explicit conditional-normal mapping.
+Expanded families and larger simple books use the symmetric root above; both
+constructions fix their orientation instead of requesting numerical eigenvectors.

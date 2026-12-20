@@ -2,7 +2,7 @@
 
 Primary-source check: 20 December 2026. This note responds to the research supplied
 with the project. Publication status, numerical claims and implementation status
-are separate. The current [status matrix](status.md) describes executable v0.3;
+are separate. The current [status matrix](status.md) describes executable v0.4;
 the [frontier protocols](../studies/frontier_protocols.toml) define the v0.4
 synthetic implementations. The [fundamentals guide](fundamentals.md) maps each
 mechanism to code and tests. Source implementation, completed cohort evidence
@@ -100,8 +100,8 @@ no equilibrium or universal signal-value claim follows from a single agent rule.
 permanent/transient response together, with an explicit reference price. Check
 zero-net-position round trips for artificial simulator profits, conservation and
 response decay under known kernels. Compare to cost-free, fixed-cost and mechanical
-book-only controls with identical flow. This is broader than today's integer
-symmetric-cost hedge grid.
+book-only controls with identical flow. The v0.4 implementation uses a local finite objective; it does not solve the full
+stochastic control problem from the paper.
 
 **F08 — Options and correlated quote risk.** Add contract multipliers, expiry,
 exercise/settlement, arbitrage-consistent prices/surfaces and aggregate Greeks before

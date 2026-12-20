@@ -53,3 +53,8 @@ must use per-instrument monetary tick values. Keep cash expenses, fractional acc
 and economic capital cost separate. Options reuse exchange/ledger/risk machinery;
 Greeks are pretrade sensitivity bounds, not guarantees under jumps. Never rename a
 controlled MDP's utility or a specified impact kernel as empirical account profit.
+
+Seeded paths and finite scenario menus require a fixed covariance root. Equal
+covariance does not imply equal paths when an eigensolver rotates repeated
+eigenvalues' subspaces. Preserve the analytic equicorrelation root and its
+independent common/contrast-mode and covariance checks.

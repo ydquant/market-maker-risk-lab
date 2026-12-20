@@ -4,7 +4,7 @@ Start with [AGENTS.md](AGENTS.md), then [current status](docs/status.md).
 
 Use the [architecture map](docs/architecture.md) to locate execution, ledgers,
 forecasting, control, portfolio, research and reporting code. `program.py` runs
-v0.3 studies; `experiments.py` retains the v0.1 heuristic pilot definitions.
+the original E/P/R studies; `frontier.py` runs F01–F09/N01; `experiments.py` retains the v0.1 heuristic pilot definitions.
 `tests/` contains independent oracles, generated cases and actual whole-programme
 checks. The [blueprint](docs/blueprint.md) is a specification, not a claim that every
 empirical or live-trading extension has been implemented.
@@ -32,3 +32,12 @@ though they were already filled.
 cohorts into processes, checks identical frozen models, then pools every episode
 and recomputes intervals/ES. It never averages confidence limits or selects shards.
 Do not change package source during a recorded run; provenance checks reject it.
+The full frontier runner pools every row too. Restore option contracts and settings
+when replaying F08; do not reconstruct a nominal option model from its seed alone.
+Keep aggregate Greek diagnostics separate from actual ledger P&L. Preserve expiry
+ordering and reject trading in expired contracts.
+
+The symmetric equicorrelation root fixes scenario orientation. Do not replace it
+with arbitrary eigenvectors merely because covariance tests still pass. Preserve
+the cross-environment replay diagnostic and rerun source-tagged cohorts after
+changes to generated paths.

@@ -51,7 +51,7 @@ episodes. Serial execution is `mmrl research` with those three flags. To partiti
 independent evaluation cohorts across four processes and pool all episode statistics:
 
 ```bash
-OPENBLAS_NUM_THREADS=1 uv run python scripts/run_full_program.py --steps 1000 --train-episodes 16 --test-episodes 100 --workers 4 --output artifacts/research.json.gz
+OPENBLAS_NUM_THREADS=1 uv run python scripts/run_full_program.py --steps 1000 --train-episodes 16 --test-episodes 100 --workers 4 --seed-start 93000 --output artifacts/research.json.gz
 uv run mmrl audit --steps 1000 --seeds 32 --output artifacts/audit.json.gz
 # Optional parallel equivalent:
 OPENBLAS_NUM_THREADS=1 uv run python scripts/run_full_audit.py --steps 1000 --seeds 32 --workers 3 --output artifacts/audit-parallel.json.gz
@@ -64,7 +64,7 @@ A `.json.gz` output is deterministic compressed JSON; use Python `gzip` or
 `mmrl.artifacts.read_json` to inspect it. Keep package source frozen during recorded
 runs; start/end fingerprints catch concurrent edits. The complete run is considerably
 slower than the smoke defaults. Intervals and ES are recomputed from pooled rows.
-No shard or negative seed is dropped. See the [audit](../studies/v03_audit.md).
+No shard or negative seed is dropped. See the source-tagged audit reports linked from the README.
 
 ## Configurations and Python
 
@@ -103,12 +103,14 @@ The [experiment table](experiments.md) describes the comparisons.
 To reproduce a saved trading row without fitting again:
 
 ```bash
-uv run python scripts/replay_study.py studies/v03_results.json.gz --study e02 --role candidate --seed 90000 --output artifacts/frozen-row
+uv run python scripts/replay_study.py studies/v04_results.json.gz --study e02 --role candidate --seed 93000 --output artifacts/frozen-row
 uv run mmrl dashboard --run artifacts/frozen-row --output artifacts/frozen-row.html
 ```
 
 The replay checks the package fingerprint and compares every metric against the
-saved row before writing the new artifact bundle.
+saved row before writing the new artifact bundle. For an archived v0.3 row, first
+check out its recorded source commit and use its recorded seed; current source
+correctly rejects historical fingerprints.
 
 ## Checks
 
@@ -128,7 +130,7 @@ Sharpe, exchange fill ratios or institutionally measured risk.
 ## Research dashboard and notebook
 
 ```bash
-uv run python scripts/research_dashboard.py studies/v03_results.json.gz --audit studies/v03_audit.json.gz --output artifacts/research.html
+uv run python scripts/research_dashboard.py studies/v04_results.json.gz --audit studies/v04_audit.json.gz --output artifacts/research.html
 ```
 
 Open the HTML locally for study returns, per-seed rows, exact P&L components,
@@ -154,7 +156,7 @@ ordinary tests are a shorter separate workflow.
 
 Equivalent local/cloud-terminal commands:
 
-    OPENBLAS_NUM_THREADS=1 uv run python scripts/run_full_frontier.py --steps 500 --episodes 100 --workers 2 --output artifacts/v04_frontier.json.gz
+    OPENBLAS_NUM_THREADS=1 uv run python scripts/run_full_frontier.py --steps 500 --episodes 100 --workers 2 --seed-start 920000 --output artifacts/v04_frontier.json.gz
     uv run python scripts/check_thread_consistency.py artifacts/v04_frontier.json.gz --output artifacts/v04_threads.json.gz
     uv run python scripts/replay_frontier.py artifacts/v04_frontier.json.gz --study f08 --policy joint --output artifacts/frozen-options
 
@@ -163,3 +165,14 @@ metrics. Old studies still require their source revision. To customise options,
 use OptionContract, OptionsSettings and OptionsSimulation from mmrl.derivatives.
 The generic execution-head calibration is restricted to millisecond world events;
 the options example uses a declared valuation/Greek model instead.
+
+To compare two saved run bundles from separate environments:
+
+```bash
+uv run python scripts/compare_replays.py artifacts/cloud-row artifacts/local-row --output artifacts/portable.json
+```
+
+This verifies file checksums and source/configuration agreement, then compares every
+metric, model and execution field exactly. Only diagnostic feature floats use the
+reported 1e-12 absolute tolerance. A changed price, quantity, timestamp or P&L fails.
+It is a bounded portability check, not a guarantee for every platform.

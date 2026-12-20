@@ -1,11 +1,30 @@
 # Validation
 
-The v0.4 source preflight passed **349 tests with 97.26% branch-inclusive coverage**.
-Two additional report/replay and fresh-process thread checks also passed independently.
+The final v0.4 suite passed **360 tests with 97.32% branch-inclusive coverage**.
+The [CI workflow](https://github.com/ydquant/market-maker-risk-lab/actions/workflows/ci.yml)
+checks Python 3.12 and 3.13. The earlier source preflight passed all 359 tests on
+both versions in [cloud CI](https://github.com/ydquant/market-maker-risk-lab/actions/runs/50641314338);
+the final suite adds the portable-replay comparator regression.
 New checks cover option parity/Greeks/settlement, cash/futures financing, multiplier
 hedges, linear impact round trips, pro-rata conservation, causal operational guards,
 every frontier protocol and pooled-cohort aggregation. Full cloud evidence and
 remote checks are recorded alongside the release.
+
+
+The [v0.4 compatibility matrix](../studies/v04_validation_matrix.json.gz) passed
+all 136 existing policy/family/accounting combinations, including independent
+signed-trade equity, causal timestamp and fill-by-fill inventory oracles. This
+short matrix is a compatibility check rather than a performance cohort. A separate
+installed wheel reproduced all option-example metrics outside the source tree.
+The [run log](../studies/v04_run_log.md) records the source freeze and cohorts.
+The complete [cloud research batch](https://github.com/ydquant/market-maker-risk-lab/actions/runs/50641314295)
+passed. Installed-wheel replay matches all metrics for three options policies,
+capacity and portfolio examples. Options/capacity models, equity, market and
+execution fields match the cloud bundles; only diagnostic feature roundoff has
+an explicit 1e-12 tolerance. Full-row accounting, source/fold/count and archive
+hash checks accompany the committed evidence. The
+[reproducibility investigation](../studies/v04_reproducibility.md) records the
+rejected eigenbasis-dependent candidate and its analytic-root correction.
 
 
 The archived v0.3 release check on Python 3.12.16 passed **226 tests** with **96.84%
@@ -69,7 +88,7 @@ expected units and money. Keep losing seeds. Do not remove assertions, suppress
 uncovered branches or write tests that just repeat a stored implementation value
 to manufacture a coverage score.
 
-## Frozen rerun
+## Historical v0.3 rerun
 
 v0.3 evaluates 100 public seeds per trading policy, 32 paired economic-audit seeds,
 all 32 friction cells, structural ablations and three 1000-seed analytical-oracle
@@ -108,4 +127,5 @@ they do not inherit the unrelated heuristic hedge deadband.
 The [numerical diagnostic](../studies/v03_numerical_consistency.md) compares actual
 quote decisions and complete metrics under repeated, scalar and reversed-batch
 inference using frozen weights. Its bounded result is separate from the broader
-proposed numerical/hardware protocol in the research-frontier map.
+v0.4 precision/thread protocol, which additionally compares actual float32 heads
+and fresh CPU processes. Neither establishes universal GPU or hardware invariance.

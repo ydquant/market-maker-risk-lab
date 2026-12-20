@@ -348,3 +348,52 @@ assert.equal($('regimeTable').children.length, 5);
     node_script = tmp_path / "research.js"
     node_script.write_text(harness + javascript + assertions)
     subprocess.run(["node", str(node_script)], check=True)
+
+
+def test_portable_replay_only_tolerates_feature_roundoff_and_rejects_execution_changes(tmp_path):
+    import hashlib
+    import importlib.util
+    import math
+
+    from mmrl.artifacts import read_json, write_json, write_run
+    from mmrl.simulation import Config, Simulation
+
+    root = Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location(
+        "compare_replays", root / "scripts/compare_replays.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    result = Simulation(Config(seed=19, steps=50)).run()
+    first, second = tmp_path / "first", tmp_path / "second"
+    write_run(result, first)
+    write_run(result, second)
+    orders = read_json(second / "orders.json")
+    index = next(i for i, row in enumerate(orders) if row.get("features"))
+    original = orders[index]["features"][0]
+
+    def save():
+        write_json(second / "orders.json", orders)
+        manifest = read_json(second / "manifest.json")
+        manifest["files"]["orders.json"] = hashlib.sha256(
+            (second / "orders.json").read_bytes()
+        ).hexdigest()
+        write_json(second / "manifest.json", manifest)
+
+    orders[index]["features"][0] = math.nextafter(original, math.inf)
+    save()
+    report = module.compare_replays(first, second)
+    assert 0 < report["maximum_feature_absolute_difference"] < 1e-12
+    orders[index]["price"] += 1
+    save()
+    with pytest.raises(ValueError, match="Execution field mismatch"):
+        module.compare_replays(first, second)
+    orders[index]["price"] -= 1
+    orders[index]["features"][0] = original + 1e-6
+    save()
+    with pytest.raises(ValueError, match="Feature roundoff"):
+        module.compare_replays(first, second)
+    orders[index]["features"][0] = original
+    write_json(second / "orders.json", orders)
+    with pytest.raises(ValueError, match="checksum"):
+        module.compare_replays(first, second)

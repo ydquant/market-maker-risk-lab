@@ -1,0 +1,21 @@
+{
+  "package_source_sha256": "4b339d8407ea1389d843353f50aa7ebaa7b591fc145f8958df5f71298ecfcfa6",
+  "compared_files": [
+    "config.json",
+    "metrics.json",
+    "models.json",
+    "equity.json",
+    "market_marks.json",
+    "market_events.json",
+    "orders.json",
+    "fills.json"
+  ],
+  "execution_records": {
+    "orders.json": 121,
+    "fills.json": 37
+  },
+  "feature_records": 114,
+  "feature_atol": 1e-12,
+  "maximum_feature_absolute_difference": 0.0,
+  "scope": "Every metric and execution field exact; only feature floats use tolerance."
+}
