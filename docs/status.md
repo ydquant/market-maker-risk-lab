@@ -1,12 +1,19 @@
 # Current status
 
+Version 0.5 adds the [empirical path](empirical.md): real normalized MBO,
+visible-BBO reconstruction checks, purged chronological heads, an event-rate
+generator, fidelity diagnostics, historical fill scenarios and measured local
+performance. Public sample coverage is one ESZ5 date; own execution telemetry,
+independent-day/NQ validation and institutional parity remain unavailable.
+The original v0.4 evidence below remains synthetic and unchanged.
+
 Version 0.4 implements the project mechanisms from Market Maker Fundamentals:
 continued-market exits, directional/news controls, financing, responsive competitors,
 impact-aware hedging, options, numerical sensitivity and structural transfer.
 The source is tested; completed cohorts and cloud checks are linked in the
 [run log](../studies/v04_run_log.md). The [blueprint](blueprint.md) is the research
-specification; this matrix records the implementation. All evidence is synthetic.
-No real ES/NQ event data, empirical calibration or live trading edge is claimed.
+specification; this matrix records the implementation. Its recorded programme evidence is synthetic. The separate v0.5 empirical
+assessment does not establish a live trading edge.
 
 | Area / ID | Implementation | Evidence and limits |
 |---|---|---|
@@ -42,9 +49,9 @@ out private practitioner use. An exact finite-menu/finite-state optimum is only
 optimal within its specified model. Capacity DP deployment is a receding policy
 approximation, not a proof of optimality for the full exchange.
 
-Historical adapters, measured transport, venue-specific queue inference, empirical
-margin/borrow/basis calibration and live routing require
-new evidence and engineering. These remain outside the available synthetic scope.
+The historical CSV adapter and local profiler are now implemented in v0.5.
+Measured venue transport, own queue inference, empirical margin/borrow/basis
+calibration and live routing still require new evidence and engineering.
 
 Terminal-book exits remain available for reproducing the earlier experiment.
 A configurable continued-world unwind now replenishes liquidity and evolves prices

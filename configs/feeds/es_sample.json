@@ -1,0 +1,9 @@
+{
+  "symbol": "ESZ5",
+  "tick_size": "0.25",
+  "tick_value_cents": 1250,
+  "price_encoding": "decimal",
+  "full_channel": false,
+  "evidence_kind": "public_real_sample",
+  "instrument_id": "294973"
+}

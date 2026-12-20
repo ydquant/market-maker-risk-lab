@@ -1,0 +1,7 @@
+[
+  {"kind": "send", "recv_ns": 0, "order_id": "example-1", "symbol": "FIXTURE", "side": 1, "quantity": 1},
+  {"kind": "ack", "recv_ns": 1000000, "order_id": "example-1"},
+  {"kind": "cancel_request", "recv_ns": 5000000, "order_id": "example-1"},
+  {"kind": "fill", "recv_ns": 5500000, "order_id": "example-1", "execution_id": "example-fill", "quantity": 1, "price": 100},
+  {"kind": "cancel_reject", "recv_ns": 6000000, "order_id": "example-1"}
+]

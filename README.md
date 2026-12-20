@@ -9,6 +9,13 @@ A personal quantitative research project by Youp Duvekot. It combines an auditab
 exchange, fitted quoting models, shared portfolio risk, fifteen original studies
 and ten fundamentals protocols. It is independent of the community strategy project.
 
+**Version 0.5 adds a real-feed assessment:** exact MBO reconstruction, chronological
+observed-order fill/markout and unconditional return models, a fitted event-rate
+generator, held-out fidelity diagnostics, costed historical quoting scenarios,
+own-report validation and measured local performance. Start with the
+[empirical guide](docs/empirical.md). The public sample is one ES contract on one
+date; live execution and institutional parity remain unestablished.
+
 **Version 0.4 extends the economics baseline:** a competitive baseline, an independent
 analytical profit oracle and a complete simulator-friction audit. Six experiments,
 four portfolio studies and five exploratory research ideas run on the same exchange.
@@ -21,9 +28,9 @@ and shared-account options. Nine frontier protocols and the scheduled-news study
 now have runnable synthetic models. A full GitHub cloud workflow retains their
 complete evidence as artifacts before release publication.
 
-All market data is generated locally. Synthetic profit establishes functioning
-mechanics under stated assumptions; it does not establish a live trading edge,
-empirical calibration or an invention unknown to market-making firms.
+The original study programmes use synthetic data. The empirical path uses
+explicitly identified real or fixture inputs. Neither synthetic profits nor
+no-impact replay establishes a live edge or an invention unknown to practitioners.
 
 ## Run it
 

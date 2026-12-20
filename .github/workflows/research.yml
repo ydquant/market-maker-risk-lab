@@ -2,7 +2,7 @@ name: Full synthetic research
 
 on:
   push:
-    branches: ['work/fundamentals-v04']
+    branches: ['work/empirical-v05']
   workflow_dispatch:
 
 concurrency:
@@ -34,25 +34,25 @@ jobs:
       - name: Run all original models and portfolio studies
         if: matrix.study == 'models'
         run: |
-          uv run python scripts/run_full_program.py --steps 1000 --train-episodes 16 --test-episodes 100 --workers 2 --seed-start 93000 --output artifacts/v04_results.json.gz
-          uv run python scripts/summarize_program.py artifacts/v04_results.json.gz --output artifacts/v04_results.md --figure artifacts/v04_study_results.svg
-          uv run python scripts/plot_regimes.py artifacts/v04_results.json.gz --output artifacts/v04_regimes.svg
-          uv run python scripts/replay_study.py artifacts/v04_results.json.gz --study r05 --output artifacts/model-replay
+          uv run python scripts/run_full_program.py --steps 1000 --train-episodes 16 --test-episodes 100 --workers 2 --seed-start 93000 --output artifacts/v05_results.json.gz
+          uv run python scripts/summarize_program.py artifacts/v05_results.json.gz --output artifacts/v05_results.md --figure artifacts/v05_study_results.svg
+          uv run python scripts/plot_regimes.py artifacts/v05_results.json.gz --output artifacts/v05_regimes.svg
+          uv run python scripts/replay_study.py artifacts/v05_results.json.gz --study r05 --output artifacts/model-replay
       - name: Run fundamentals and frontier studies
         if: matrix.study == 'frontier'
         run: |
-          uv run python scripts/run_full_frontier.py --steps 500 --episodes 100 --workers 2 --seed-start 920000 --output artifacts/v04_frontier.json.gz
-          uv run python scripts/summarize_frontier.py artifacts/v04_frontier.json.gz --output artifacts/v04_frontier.md --figure artifacts/v04_frontier.svg
-          uv run python scripts/check_thread_consistency.py artifacts/v04_frontier.json.gz --output artifacts/v04_threads.json.gz
-          uv run python scripts/replay_frontier.py artifacts/v04_frontier.json.gz --study f08 --policy joint --output artifacts/options-replay
+          uv run python scripts/run_full_frontier.py --steps 500 --episodes 100 --workers 2 --seed-start 920000 --output artifacts/v05_frontier.json.gz
+          uv run python scripts/summarize_frontier.py artifacts/v05_frontier.json.gz --output artifacts/v05_frontier.md --figure artifacts/v05_frontier.svg
+          uv run python scripts/check_thread_consistency.py artifacts/v05_frontier.json.gz --output artifacts/v05_threads.json.gz
+          uv run python scripts/replay_frontier.py artifacts/v05_frontier.json.gz --study f08 --policy joint --output artifacts/options-replay
       - name: Run the complete economic audit
         if: matrix.study == 'audit'
         run: |
-          uv run python scripts/run_full_audit.py --steps 1000 --seeds 32 --workers 2 --output artifacts/v04_audit.json.gz
-          uv run python scripts/summarize_audit.py artifacts/v04_audit.json.gz --output artifacts/v04_audit.md
-          uv run python scripts/plot_audit.py artifacts/v04_audit.json.gz --output artifacts/v04_audit.svg
+          uv run python scripts/run_full_audit.py --steps 1000 --seeds 32 --workers 2 --output artifacts/v05_audit.json.gz
+          uv run python scripts/summarize_audit.py artifacts/v05_audit.json.gz --output artifacts/v05_audit.md
+          uv run python scripts/plot_audit.py artifacts/v05_audit.json.gz --output artifacts/v05_audit.svg
       - uses: actions/upload-artifact@v7.0.2
         with:
-          name: ${{ matrix.study }}-v04
+          name: ${{ matrix.study }}-v05
           path: artifacts/
           retention-days: 30

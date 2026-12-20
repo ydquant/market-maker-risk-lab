@@ -58,3 +58,11 @@ Seeded paths and finite scenario menus require a fixed covariance root. Equal
 covariance does not imply equal paths when an eigensolver rotates repeated
 eigenvalues' subspaces. Preserve the analytic equicorrelation root and its
 independent common/contrast-mode and covariance checks.
+
+For empirical work, preserve provider row order and atomic F_LAST boundaries.
+T/F reports do not mutate a Databento MBO book; do not double-charge volume.
+Use strictly matured training labels and retain censoring and unmatched rows.
+Observed participant fills are not own-order causal labels. Historical replay
+assumes no market response and must not be reported as actual execution P&L.
+Keep raw market data and own reports private. Report only identified aggregate
+results and source hashes; sample diagnostics cannot establish firm parity.

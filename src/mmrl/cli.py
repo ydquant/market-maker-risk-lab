@@ -10,7 +10,10 @@ from mmrl.artifacts import plot_run, write_json, write_run
 from mmrl.control import OptimalQuoter
 from mmrl.derivatives import options_example
 from mmrl.economics import baseline_config, run_economic_audit
+from mmrl.empirical_program import run_empirical
+from mmrl.execution import validate_own_reports
 from mmrl.experiments import STUDIES, run_study
+from mmrl.feed import FeedSpec, timestamp_ns
 from mmrl.frontier import run_frontier
 from mmrl.program import run_program
 from mmrl.reporting import dashboard
@@ -19,7 +22,7 @@ from mmrl.training import calibrate
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description="Market Maker Risk Lab: synthetic research tools")
+    parser = argparse.ArgumentParser(description="Market Maker Risk Lab: auditable research tools")
     commands = parser.add_subparsers(dest="command", required=True)
     demo = commands.add_parser("demo", help="Run a small synthetic exchange session")
     demo.add_argument(
@@ -85,9 +88,47 @@ def main(argv: list[str] | None = None) -> None:
     study.add_argument("--seeds", type=int, default=5)
     study.add_argument("--steps", type=int, default=1000)
     study.add_argument("--output", type=Path, default=Path("artifacts/study.json"))
+    empirical = commands.add_parser("empirical", help="Calibrate and assess a normalized MBO file")
+    empirical.add_argument("--mbo", type=Path, required=True)
+    empirical.add_argument("--spec", type=Path, required=True)
+    empirical.add_argument("--reference-bbo", type=Path)
+    empirical.add_argument("--train-end", type=timestamp_ns, required=True)
+    empirical.add_argument("--validation-end", type=timestamp_ns, required=True)
+    empirical.add_argument("--replay-end", type=timestamp_ns)
+    empirical.add_argument("--probe-stride", type=int, default=50)
+    empirical.add_argument("--generated-seconds", type=int, default=60)
+    empirical.add_argument("--output", type=Path, required=True)
+    reports = commands.add_parser(
+        "validate-execution", help="Validate supplied own reports, read only"
+    )
+    reports.add_argument("--reports", type=Path, required=True)
+    reports.add_argument("--inventory-limit", type=int, default=2)
+    reports.add_argument("--output", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
-        if args.command in {"demo", "run"}:
+        if args.command in {"empirical", "validate-execution"}:
+            if args.output.exists():
+                raise ValueError("Choose a new report output.")
+            if args.command == "empirical":
+                report_empirical = run_empirical(
+                    args.mbo,
+                    FeedSpec(**json.loads(args.spec.read_text())),
+                    args.train_end,
+                    args.validation_end,
+                    reference_bbo=args.reference_bbo,
+                    replay_end=args.replay_end,
+                    probe_stride=args.probe_stride,
+                    generated_seconds=args.generated_seconds,
+                    progress=lambda text: print(text, file=sys.stderr, flush=True),
+                )
+            else:
+                report_empirical = validate_own_reports(
+                    json.loads(args.reports.read_text()), inventory_limit=args.inventory_limit
+                )
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            write_json(args.output, report_empirical)
+            print(str(args.output))
+        elif args.command in {"demo", "run"}:
             if args.command == "run":
                 settings = json.loads(args.config.read_text())
                 if "initial_inventory" in settings:

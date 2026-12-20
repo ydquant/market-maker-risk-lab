@@ -1,5 +1,15 @@
 # Changes
 
+## 0.5.0 — empirical assessment
+
+- Exact normalized MBO reconstruction, FIFO priority and feed integrity auditing.
+- Provider BBO comparison with matched and unmatched coverage retained.
+- Purged chronological observed-order and unconditional heads with simple references.
+- Training-only event-rate calibration and matched held-out fidelity diagnostics.
+- Delayed no-impact quoting scenarios, signed-trade accounting and cost sensitivity.
+- Read-only own-report validation and measured local file/inference work.
+- Pinned public sample inputs, synthetic CI fixtures and explicit evidence limits.
+
 ## 0.4.0 — 20 December 2026
 
 Implement the fundamentals research mechanisms on the shared exchange: continued
