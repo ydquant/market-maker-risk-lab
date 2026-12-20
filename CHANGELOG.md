@@ -1,5 +1,16 @@
 # Changes
 
+## 0.6.0 — ES loss investigation
+
+- Separate pricing edge before a fill event from that event's midpoint change.
+- Reuse the unchanged execution/accounting engine for six controlled price/cadence ablations.
+- Fit a short-horizon nonlinear book-feature ridge head with pre-validation shrinkage.
+- Withhold clock forecasts until equal-timestamp events finish, preserving label expiry.
+- Add hourly P&L, post-fill markouts, quote service and inventory residence diagnostics.
+- Preserve all 12 old validation/test rows exactly and retain all new failures.
+- Reject the claim of validated economic improvement: forecast MSE improves modestly,
+  while validation-selected quote policies fail to improve test P&L.
+
 ## 0.5.0 — empirical assessment
 
 - Exact normalized MBO reconstruction, FIFO priority and feed integrity auditing.

@@ -58,6 +58,7 @@ an equilibrium or a recreation of a commercial desk.
 | `economics`, `integrated` | Economic oracles/attribution, exit admission, causal recovery and capacity controls |
 | `program`, `evaluation` | Registered comparisons, frozen folds and statistical summaries |
 | `feed`, `empirical` | Recorded MBO reconstruction, chronological labels, calibrated event-rate baseline |
+| `improvement` | Short-horizon forecasts, quote-control ablations and loss diagnostics |
 | `execution`, `empirical_program` | Independent historical scenarios, own-report validation and empirical assessment |
 | `artifacts`, `reporting`, `cli` | Reproducible files, offline replay and commands |
 | `microstructure` | Monetary accrual, impact state, self-exciting flow and causal signal helpers |

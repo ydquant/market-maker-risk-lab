@@ -60,3 +60,52 @@ Hour attribution uses sampled equity differences, not independent daily returns.
 The date and v0.5 test outcomes were already inspected. New test outcomes are
 therefore development diagnostics on a reused period. Better results on it need
 independent days and actual own-order records before any live-edge claim.
+
+## What the completed comparison established
+
+The [complete comparison](../studies/v06_improvement.md) does **not** validate a
+replacement trading policy. The common validation ranking chooses `legacy_1.0`:
+its test marked P&L is still -$969.50 in trade-through and -$809.50 in visible
+queue, worse than the original visible-queue selection's -$529.50. Every common
+validation risk score is negative. A maximum among negative scores is a ranking,
+not approval to trade. No new controller replaces a default trading policy.
+
+The short-horizon model reduces test MSE from 0.0438545 to 0.0431833 tick-squared,
+a descriptive 1.53% improvement against zero at the same 100 ms horizon. Its MAE
+remains worse than zero. This does not establish a profitable execution signal:
+prices conditional on our fills differ from prices at ordinary clock times.
+
+The faster-refresh-only ablation earns +$93.75 and +$787.00 on the later window,
+but loses on validation and is not the selected policy. Its trade-through maximum
+drawdown rises from $1,421 to $2,014.50, and absolute inventory exposure increases
+in both scenarios. Positive later-window P&L therefore does not establish safer
+liquidity provision. Most of its positive P&L comes from inventory holding gains;
+its visible-queue execution edge is only $12.50 before $88 of fees.
+
+Quoting at the touch substantially increases activity and fees. Some new policies
+reduce inventory residence while losing much more on the positions they take.
+Duration alone is an inadequate risk measure: exposure conditional on subsequent
+price movement matters. These failed hypotheses remain in the comparison.
+
+The [price-event audit](../studies/v06_loss_diagnosis.json.gz) separates the two
+original execution edges exactly:
+
+| Original policy | Pricing edge before fill event | Fill-event mark change | Execution edge |
+|---|---:|---:|---:|
+| Trade-through | -$750.00 | -$325.00 | -$1,075.00 |
+| Visible queue | $2,500.00 | -$1,862.50 | $637.50 |
+
+Pre-event pricing edge is measured against the previous public midpoint; it is
+not a causal estimate of private information. Mean 100 ms post-fill markouts are
+-0.533 and -0.117 ticks respectively, before fees. These are diagnostics, not
+additional charges to the P&L identity. Quote age also is not the same as stale
+pricing: a quote can remain valid for a long time in a quiet book.
+
+The new clock guard records zero replay events exactly on its clock timestamps
+in this sample. It repairs an information-ordering edge case for other inputs;
+it does not explain the original losses or create this comparison's gains.
+
+The next evidence needed is execution-conditioned quote value and independent
+periods, rather than further tuning this inspected date until a winner appears.
+Prospective own-order logs are still missing, and this no-impact receive-clock
+benchmark cannot establish actual venue profitability.

@@ -1,5 +1,15 @@
 # Current status
 
+Version 0.6 adds the [loss investigation](loss_improvement.md), causal short-clock
+forecasts, quote/control ablations and constrained validation rankings. The tested
+software and modest forecast MSE gain do not establish economic improvement:
+the selected common policy still loses, and no new controller is promoted as a
+validated trading replacement. The original source-tagged records stay unchanged.
+All three synthetic programmes, the legacy ES assessment and the challenger
+comparison completed in the cloud. The [v0.6 run log](../studies/v06_run_log.md)
+records 434 passing tests on both supported Python versions, 97.12% branch-inclusive
+coverage and the installed-wheel checks.
+
 Version 0.5 adds the [empirical path](empirical.md): real normalized MBO,
 visible-BBO reconstruction checks, purged chronological heads, an event-rate
 generator, fidelity diagnostics, historical fill scenarios and measured local

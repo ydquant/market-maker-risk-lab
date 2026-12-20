@@ -1,5 +1,16 @@
 # Validation
 
+The v0.6 source check passed **434 tests with 97.12% branch-inclusive coverage**
+on Python 3.12 and 3.13 in [cloud CI](https://github.com/ydquant/market-maker-risk-lab/actions/runs/50653624104).
+New checks cover independently calculated quote and inventory adjustments, matured
+forecast labels, calibration boundaries, clock-tie information availability,
+forecast expiry, legacy replay parity, activity-constrained selection and exact
+price-event attribution. All 136 compatibility cases passed. Installed-wheel
+fixture and frozen R05/options replays passed; every metric in those two saved
+episodes matched. The [v0.6 run log](../studies/v06_run_log.md) links all completed
+cloud programmes. Passing software checks does not make the failed trading-policy
+comparison an economic success.
+
 The v0.5 source check passed **419 tests with 97.27% branch-inclusive coverage**
 on Python 3.12 and 3.13 in [cloud CI](https://github.com/ydquant/market-maker-risk-lab/actions/runs/50648914414).
 New independent checks cover exact provider timestamps/prices, dictionary-book

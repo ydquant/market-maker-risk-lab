@@ -9,6 +9,13 @@ A personal quantitative research project by Youp Duvekot. It combines an auditab
 exchange, fitted quoting models, shared portfolio risk, fifteen original studies
 and ten fundamentals protocols. It is independent of the community strategy project.
 
+**Version 0.6 audits the two ES losses:** price-event attribution, short-horizon
+book forecasting, faster and inventory-aware quote controls, and a fixed
+validation comparison under unchanged market and execution assumptions. The
+[loss investigation](docs/loss_improvement.md) records what improved and what failed.
+Price prediction improves slightly; a better trading policy is **not validated**.
+All candidates and negative results are retained.
+
 **Version 0.5 adds a real-feed assessment:** exact MBO reconstruction, chronological
 observed-order fill/markout and unconditional return models, a fitted event-rate
 generator, held-out fidelity diagnostics, costed historical quoting scenarios,
@@ -52,6 +59,30 @@ The [quick start](docs/quickstart.md) covers saved configurations, Python APIs,
 full-cohort runs and exact replay from frozen models. A restartable
 [walkthrough notebook](notebooks/Research_Walkthrough.ipynb) explains the economics,
 loss attribution, controls and portfolio evidence.
+
+## Version 0.6 loss audit and model comparison
+
+The [loss audit](docs/loss_improvement.md) separates pricing before the fill event,
+the fill-event price move, subsequent inventory P&L and fees. Both original selected
+policies still lose with fees removed. Negative post-fill markouts and inventory
+losses explain why more executions alone do not solve the problem.
+
+The [fixed comparison](studies/v06_improvement.md) tests six new controls alongside
+three legacy policies with unchanged tape, matching rules, fees, transport and risk
+limits. The 100 ms forecast improves test MSE by 1.53% against zero, but worsens
+MAE. The common validation ranking selects a legacy policy that loses $969.50 and
+$809.50 in the two test scenarios. All validation risk scores are negative;
+**no new trading policy is promoted**. A profitable faster-refresh test ablation
+was not selected on validation and is not presented as a verified winner.
+
+![Fixed policy comparison](docs/figures/v06_improvement.svg)
+
+The [run log](studies/v06_run_log.md) records **434 passing tests on Python 3.12
+and 3.13, 97.12% branch-inclusive coverage**, all 136 compatibility cases and
+installed-wheel replays. The [models and portfolio](studies/v06_results.md),
+[fundamentals](studies/v06_frontier.md), [economic audit](studies/v06_audit.md)
+and [legacy ES assessment](studies/v06_empirical.md) were all rerun. These are
+reproductions and development diagnostics on inspected cohorts, not fresh holdouts.
 
 ## Version 0.5 empirical evidence
 

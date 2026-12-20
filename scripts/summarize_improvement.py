@@ -10,8 +10,10 @@ def summarize(r):
     lines = [
         "# Loss diagnosis and model/control comparison",
         "",
-        "Same real ES tape, fill rules, costs, transport delays and hard limits. Faster decisions",
-        "Quote prices are strategy decisions. This inspected date is not a new holdout.",
+        f"Input: **{r['specification']['symbol']}**, {r['specification']['evidence_kind']}.",
+        "Tape, fill rules, costs, transport delays and hard limits are unchanged.",
+        "Decision cadence and quoted prices are strategy choices. This is development data,",
+        "not a fresh independent holdout.",
         "",
         "## All test candidates",
         "",
@@ -30,10 +32,17 @@ def summarize(r):
         "## Validation selection",
         "",
         "Objective: mean hourly marked P&L minus hourly standard deviation minus 0.1 drawdown.",
-        "Candidates require at least 10 validation fills and 25% of maximum quoted unit-time.",
+        f"Minimum validation fills: {next(iter(r['selection'].values()))['minimum_fills']}; "
+        f"minimum quote fraction: {next(iter(r['selection'].values()))['minimum_quote_fraction']}.",
         "The primary choice maximizes the worst validation score across both fill assumptions.",
         "",
     ]
+    if max(r["common_selection"]["validation_worst_scores"].values()) <= 0:
+        lines += [
+            "No common candidate achieved a nonnegative validation objective.",
+            "The ranking below does not approve a replacement trading policy.",
+            "",
+        ]
     lines.append(f"Common policy: **{r['common_selection']['selected']}**.")
     for mode, v in r["common_selection"]["test"].items():
         lines.append(
@@ -42,6 +51,27 @@ def summarize(r):
         )
     for mode, v in r["selection"].items():
         lines.append(f"- Separately selected {mode}: `{v['selected']}`.")
+    lines += [
+        "",
+        "## Original selections versus the common choice",
+        "",
+        "| Scenario | Old P&L, USD | Common P&L, USD | Old drawdown, USD | Common drawdown, USD |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    for mode, name in [("trade_through", "legacy_1.0"), ("visible_queue", "legacy_0.5")]:
+        old = r["rows"]["test"][mode][name]
+        new = r["common_selection"]["test"][mode]
+        lines.append(
+            f"| {mode} | {old['marked_pnl_cents'] / 100:.2f} | "
+            f"{new['marked_pnl_cents'] / 100:.2f} | {old['maximum_drawdown_cents'] / 100:.2f} | "
+            f"{new['maximum_drawdown_cents'] / 100:.2f} |"
+        )
+    if r["forecast"]["weight"] == 0:
+        lines += [
+            "",
+            "Calibration disabled the fitted signal. A fitted-policy label then uses",
+            "inventory-only prices; that label does not demonstrate forecast alpha.",
+        ]
     lines += [
         "",
         "## Original selected-policy diagnosis",
@@ -74,6 +104,8 @@ def summarize(r):
         "MAE and zero-head references remain visible. Zero shrinkage can win.",
         "",
         f"Legacy compatibility checks: {len(r['legacy_compatibility'])}, all passed.",
+        f"Market events exactly on replay clock ticks: {r['clock_tie_market_events']}.",
+        "Clock forecasts are available after timestamp ties, at t+1ns, and expire at t+100ms.",
         f"Package source: `{r['provenance']['package_source_sha256']}`.",
         "",
         "## Boundaries",
@@ -101,7 +133,7 @@ def plot(r, path):
         )
         ax.axvline(0, color="black", linewidth=0.7)
         ax.set(title=mode, xlabel="Test marked P&L, USD; open residuals retained")
-    fig.suptitle("Unchanged real tape and execution rules — every candidate retained")
+    fig.suptitle("Unchanged tape and execution rules — brown: common validation choice")
     fig.savefig(path)
     plt.close(fig)
 
